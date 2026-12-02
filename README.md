@@ -1,94 +1,100 @@
 # Mondlicht
 
-Arch Linux desktop configuration built on **Hyprland `0.57+` (Lua)**, **Quickshell `0.3+`**, **GNU Stow**, and **matugen v4**. Supports both desktop PCs (Intel, AMD, NVIDIA, hybrid, multi-monitor) and laptops (standard DPI or HiDPI, backlight control, 3-finger touchpad gestures).
+Mondlicht is an Arch Linux desktop configuration built on Hyprland `0.57+` (Lua) and Quickshell `0.3+`. It uses GNU Stow to manage configuration symlinks and `matugen v4` to generate matching color palettes from your wallpaper. The setup supports both desktop PCs (Intel, AMD, NVIDIA, and hybrid multi-GPU layouts, including multi-monitor setups) and laptops (standard DPI or HiDPI displays, backlight controls, and three-finger touchpad gestures).
 
-> Looking to install? See [INSTALL.md](INSTALL.md) for the interactive TUI installer, scripted flags, package groups, and multi-host setup.
+For installation steps, installer options, and update instructions, read [INSTALL.md](INSTALL.md).
 
----
+## Desktop workspace
 
-## Features & Screenshots
+The desktop keeps screen edges clear until you need them. A floating capsule at the top shows the current time and date. Moving the cursor to the left or right edge reveals the workspace switcher rail or the system status sidebar. At the bottom, a centered dock lists pinned apps and active windows with small running indicators.
 
-### 1. Desktop Workspace
-Clean desktop with an auto-hiding top capsule (time and date), edge-triggered left workspace rail and right status sidebar, a bottom dock with running-app indicators, and optional desktop icons.
+![Desktop workspace](assets/screenshots/01-desktop.png)
 
-![Desktop Workspace](assets/screenshots/01-desktop.png)
+## App launcher
 
-### 2. App Launcher
-Unified launcher (`Super + Space`) for searching applications, settings pages, files, inline math (`=...`), and shell commands (`>...`), with dock pinning.
+Press `Super + Space` to open the launcher. You can filter installed applications, jump directly to settings pages, search local files, evaluate inline math expressions by starting with `=`, or run shell commands by starting with `>`. Each application row has controls to pin it to the bottom dock or place a shortcut on the desktop.
 
-![App Launcher](assets/screenshots/02-launcher.png)
+![App launcher](assets/screenshots/02-launcher.png)
 
-### 3. Quick Settings
-Control panel (`Super + A`) for Wi-Fi (`nmcli`), Bluetooth, PipeWire audio output, power profiles (`tuned-ppd`), brightness, night light (`hyprsunset`), Keep Awake (`hypridle` toggle), Do Not Disturb, and screenshot/screen-recording triggers.
+## Quick settings
 
-![Quick Settings](assets/screenshots/03-quick-settings.png)
+Press `Super + A` or click the right-edge sidebar to open Quick Settings. From this panel you can switch Wi-Fi networks (`nmcli`), toggle Bluetooth devices, change PipeWire audio outputs, adjust screen brightness and night light (`hyprsunset`), pause auto-sleep with Keep Awake (`hypridle` toggle), silence popups with Do Not Disturb, switch power modes (`tuned-ppd`), and trigger screenshots or screen recordings.
 
-### 4. Clock, Calendar & Reminders
-Top-bar drawer (`Super + T`) combining the live clock, monthly calendar, MPRIS media playback controls, and date-based alarm reminders.
+![Quick settings panel](assets/screenshots/03-quick-settings.png)
 
-![Clock, Calendar and Reminders](assets/screenshots/04-clock-reminders.png)
+## Clock, calendar, and reminders
 
-### 5. Wallpaper & Dynamic Theme Pipeline
-Wallpaper switcher (`Super + Shift + W`) powered by `awww` and `matugen v4`. Changing the wallpaper or switching between dark and light themes updates Hyprland, Quickshell, GTK 3/4, Qt/Dolphin (`qt6ct-kde`), Kitty, Fuzzel, and Brave/Spotify.
+Press `Super + T` or click the top capsule to open the clock drawer. It shows the live clock with seconds, a monthly calendar, media playback controls (MPRIS), and date-based reminders. You can pick any date on the calendar, set a time and message, and receive a desktop notification with an alarm sound when that time arrives.
 
-![Wallpaper Picker](assets/screenshots/05-wallpaper-picker.png)
+![Clock, calendar, and reminders](assets/screenshots/04-clock-reminders.png)
 
-### 6. Settings Window
-Built-in Quickshell settings app (`Super + ,`) for display resolution/scale/refresh rate, audio mixer, Bluetooth/Wi-Fi management, personalization, and startup preferences (`~/.config/hypr/user-prefs.lua`).
+## Wallpaper and theme pipeline
 
-![Settings Window](assets/screenshots/06-settings.png)
+Press `Super + Shift + W` to open the wallpaper picker (`awww`). Selecting a wallpaper or switching between dark mode and light mode updates accent colors across Hyprland borders, Quickshell panels, GTK 3/4 apps, Qt and Dolphin (`qt6ct-kde`), Kitty, Fuzzel, Brave, and Spotify (`spicetify`).
 
-### 7. Built-in Utilities (`Vitals`, `Folio`, `Aperture`)
-Bundled Quickshell utilities: **Vitals** (CPU/memory/storage telemetry and process manager), **Folio** (scratchpad/notes), and **Aperture** (screenshot and screen-recording gallery). Screenshots (`Super + Shift + 4` / `3`) are copied to the clipboard automatically and can be opened in `satty` from the notification toast.
+![Wallpaper picker](assets/screenshots/05-wallpaper-picker.png)
 
-![Vitals System Monitor](assets/screenshots/07-vitals.png)
+## Settings window
 
----
+Press `Super + ,` to open the graphical settings window. It configures monitor resolution, refresh rate, and fractional scaling, audio device volumes, Bluetooth and Wi-Fi connections, wallpaper and theme mode, and session startup preferences saved in `~/.config/hypr/user-prefs.lua`.
 
-## Essential Keybindings
+![Settings window](assets/screenshots/06-settings.png)
+
+## Built-in utilities
+
+Mondlicht includes three Quickshell utilities accessible from the launcher or dock:
+
+- **Vitals**: displays live CPU usage, temperature, memory and swap usage, disk space, and a filterable process list where you can end unresponsive processes.
+- **Folio**: a lightweight note pad for quick text and markdown notes.
+- **Aperture**: a gallery for viewing and managing saved screenshots and screen recordings.
+
+Taking a screenshot (`Super + Shift + 4` for a region or `Super + Shift + 3` for the full screen) saves the image to `~/Pictures/Screenshots/` and copies it to your clipboard immediately. A notification toast lets you open it in `satty` for annotation if needed.
+
+![Vitals system monitor](assets/screenshots/07-vitals.png)
+
+## Keyboard shortcuts
 
 | Shortcut | Action |
 |---|---|
-| `Super + Space` | Toggle App Launcher |
-| `Super + ,` | Open Settings Window |
-| `Super + R` | Open Fuzzel dmenu |
+| `Super + Space` | Open or close the App Launcher |
+| `Super + ,` | Open the Settings window |
+| `Super + R` | Open Fuzzel application menu |
 | `Super + Return` | Open Kitty terminal |
 | `Super + E` | Open Dolphin file manager |
-| `Super + Q` | Close active window |
-| `Super + Tab` / `Alt + Tab` | Cycle live window Overview |
-| `Super + A` | Toggle Quick Settings |
-| `Super + T` | Toggle Clock, Calendar & Reminders |
-| `Super + N` | Toggle Notification Center |
-| `Super + Shift + W` | Toggle Wallpaper Picker |
-| `Super + /` | Open Shortcuts & Package Guide |
-| `Super + S` / `Super + Shift + S` | Toggle Scratchpad / stash or restore window |
-| `Super + Shift + 4` / `3` | Region / full screenshot (clipboard + notification) |
-| `Super + Shift + 5` / `6` | Region / full screen recording |
-| `Super + Shift + V` | Clipboard history (`cliphist`) |
-| `Super + L` | Lock screen (`hyprlock`) |
-| `Super + Escape` | Toggle Power Menu |
+| `Super + Q` | Close the active window |
+| `Super + Tab` / `Alt + Tab` | Cycle through open windows in the Overview |
+| `Super + A` | Open or close Quick Settings |
+| `Super + T` | Open or close Clock, Calendar, and Reminders |
+| `Super + N` | Open or close the Notification Center |
+| `Super + Shift + W` | Open or close the Wallpaper Picker |
+| `Super + /` | Open the Shortcuts and Package Guide |
+| `Super + S` | Show or hide the Scratchpad workspace |
+| `Super + Shift + S` | Move the active window to or from the Scratchpad |
+| `Super + Shift + 4` / `3` | Capture a region or full-screen screenshot |
+| `Super + Shift + 5` / `6` | Record a region or full screen |
+| `Super + Shift + V` | Open clipboard history (`cliphist`) |
+| `Super + L` | Lock the screen (`hyprlock`) |
+| `Super + Escape` | Open the Power Menu |
 
----
-
-## Repository Layout
+## Repository layout
 
 ```text
 mondlicht-dots/
-├── install.sh              # Interactive arrow-key TUI + scripted Arch installer
-├── INSTALL.md              # Installation, package groups, multi-host & update guide
-├── apply.sh                # GNU Stow symlink sync + conflict backup + reload
-├── theme-apply.sh          # Theme-only & package installer (GTK, Qt/Dolphin, Spotify, etc.)
-├── test-dotfiles.sh        # Repository and live-session checks
-├── assets/screenshots/     # README screenshots
-├── packages/               # Modular native & AUR package lists
-├── hosts/                  # Monitor profiles & GPU environment presets
-├── boot/                   # SDDM Qt6 theme, GRUB asset builder & installer
-├── hypr/                   # Hyprland Lua, hypridle, hyprlock, autostart overrides
-├── quickshell/             # Quickshell QML shell modules and built-in utilities
-├── matugen/                # matugen v4 config & color templates
-├── fuzzel/ kitty/ btop/    # Launcher, terminal & system monitor configs
-├── zsh/ starship/          # Zsh + Starship prompt
-├── gtk/ qt/                # GTK 3/4 + Qt5ct/Qt6ct + KDE Breeze palette & Dolphin menu
-├── fastfetch/              # System fetch config
-└── scripts/                # set-wall, set-theme, screenshot, clip-pick, night-light, power-menu
+├── install.sh              # Interactive arrow-key TUI and scripted Arch installer
+├── INSTALL.md              # Installation, options, and multi-host guide
+├── apply.sh                # GNU Stow symlink sync, conflict backup, and service reload
+├── theme-apply.sh          # Theme-only installer (GTK, Qt/Dolphin, Spotify, Kitty, Fuzzel)
+├── test-dotfiles.sh        # Automated syntax, config, and symlink checks
+├── assets/screenshots/     # Documentation screenshots
+├── packages/               # Native and AUR package lists grouped by role
+├── hosts/                  # Monitor scaling and GPU environment presets
+├── boot/                   # SDDM theme and GRUB asset generator
+├── hypr/                   # Hyprland Lua config, hypridle, and hyprlock
+├── quickshell/             # Quickshell QML shell panels, settings, and utilities
+├── matugen/                # matugen v4 color templates
+├── fuzzel/ kitty/ btop/    # Launcher, terminal, and system monitor configs
+├── zsh/ starship/          # Zsh shell config and Starship prompt
+├── gtk/ qt/                # GTK 3/4, Qt5ct/Qt6ct, KDE color schemes, and Dolphin service menu
+├── fastfetch/              # System info fetch config
+└── scripts/                # Helper scripts (set-wall, set-theme, screenshot, clip-pick, power-menu)
 ```
