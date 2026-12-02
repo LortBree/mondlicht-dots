@@ -19,8 +19,8 @@ Designed to work cleanly on both **desktop PCs** (NVIDIA / AMD / Intel, multi-mo
 ## Quick Install
 
 ```bash
-git clone https://github.com/LortBree/Mondlicht.git ~/Mondlicht
-cd ~/Mondlicht
+git clone https://github.com/LortBree/mondlicht-dots.git ~/mondlicht-dots
+cd ~/mondlicht-dots
 ./install.sh
 ```
 
@@ -71,7 +71,7 @@ To configure dual monitors on a PC, run `hyprctl monitors all` and edit `~/.conf
 After pulling updates from GitHub:
 
 ```bash
-cd ~/Mondlicht && git pull && ./apply.sh
+cd ~/mondlicht-dots && git pull && ./apply.sh
 ```
 
 To install only global themes + packages (Dolphin/Qt, Spicetify, GTK, Matugen, Kitty, Fuzzel, Btop) without overwriting your custom panel, Hyprland, or systemd configs:
@@ -105,7 +105,7 @@ To install only global themes + packages (Dolphin/Qt, Spicetify, GTK, Matugen, K
 ## Repository Layout
 
 ```text
-Mondlicht/
+mondlicht-dots/
 ├── install.sh              # Interactive + scripted Arch installer (7 phases)
 ├── apply.sh                # GNU Stow symlink sync + safe conflict backup + reload
 ├── theme-apply.sh          # Panel-safe theme + package installer (Qt/Dolphin, Spicetify, GTK, etc.)

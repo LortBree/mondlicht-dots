@@ -38,8 +38,16 @@ if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
     C_WARN=$'\033[38;5;222m'
     C_CRIT=$'\033[38;5;210m'
     C_TXT=$'\033[38;5;254m'
+    C_SEL=$'\033[48;5;236m'
 else
-    C_RST="" C_BOLD="" C_DIM="" C_BLUE="" C_LAV="" C_OK="" C_WARN="" C_CRIT="" C_TXT=""
+    C_RST="" C_BOLD="" C_DIM="" C_BLUE="" C_LAV="" C_OK="" C_WARN="" C_CRIT="" C_TXT="" C_SEL=""
+fi
+
+if [[ -t 1 ]]; then
+    C_HIDE=$'\033[?25l'
+    C_SHOW=$'\033[?25h'
+else
+    C_HIDE="" C_SHOW=""
 fi
 
 usage() {
@@ -113,7 +121,17 @@ warn_msg() { printf '  %s!%s %s\n' "${C_WARN}" "${C_RST}" "$*" >&2; }
 
 step_header() {
     local idx="$1" total="$2" title="$3"
-    printf '\n%s[%s/%s]%s %s%s%s\n' "${C_LAV}${C_BOLD}" "${idx}" "${total}" "${C_RST}" "${C_BOLD}${C_TXT}" "${title}" "${C_RST}"
+    local pct=$(( idx * 100 / total ))
+    local filled=$(( idx * 16 / total ))
+    local empty=$(( 16 - filled ))
+    local bar_fill="" bar_empty="" i
+    for (( i = 0; i < filled; i++ )); do bar_fill+="━"; done
+    for (( i = 0; i < empty; i++ )); do bar_empty+="─"; done
+    printf '\n%s[%s/%s]%s %s%s%s%s%s %s%3d%%%s  %s%s%s\n' \
+        "${C_LAV}${C_BOLD}" "${idx}" "${total}" "${C_RST}" \
+        "${C_BLUE}" "${bar_fill}" "${C_DIM}" "${bar_empty}" "${C_RST}" \
+        "${C_DIM}" "${pct}" "${C_RST}" \
+        "${C_BOLD}${C_TXT}" "${title}" "${C_RST}"
 }
 
 run_cmd() {
@@ -231,28 +249,152 @@ pill_bool() {
     fi
 }
 
-show_menu() {
-    [[ -t 1 ]] && clear || printf '\n'
-    printf '%s╭──────────────────────────────────────────────────────────────────────╮%s\n' "${C_DIM}" "${C_RST}"
-    printf '%s│%s  %s☽  Mondlicht Arch Installer%s   %sHyprland · Quickshell · Systemd%s       %s│%s\n' \
+cycle_list() {
+    local current="$1" dir="$2"
+    shift 2
+    local items=("$@")
+    local count="${#items[@]}" i idx=0
+    for (( i = 0; i < count; i++ )); do
+        if [[ "${items[$i]}" == "${current}" ]]; then
+            idx="$i"
+            break
+        fi
+    done
+    idx=$(( (idx + dir + count) % count ))
+    printf '%s' "${items[$idx]}"
+}
+
+apply_item_action() {
+    local idx="$1" dir="${2:-1}"
+    case "${idx}" in
+        0)
+            PROFILE="$(cycle_list "${PROFILE}" "${dir}" pc-standard laptop-standard laptop-hidpi)"
+            [[ "${LAPTOP_SET}" -eq 0 ]] && WITH_LAPTOP="$([[ "${PROFILE}" == laptop-* ]] && echo 1 || echo 0)"
+            ;;
+        1)
+            GPU="$(cycle_list "${GPU}" "${dir}" intel amd nvidia hybrid)"
+            ;;
+        2) WITH_APPS="$(toggle_bool "${WITH_APPS}")"; APPS_SET=1 ;;
+        3) WITH_LAPTOP="$(toggle_bool "${WITH_LAPTOP}")"; LAPTOP_SET=1 ;;
+        4) WITH_TUNING="$(toggle_bool "${WITH_TUNING}")"; TUNING_SET=1 ;;
+        5)
+            AUR_MODE="$(cycle_list "${AUR_MODE}" "${dir}" yay paru bootstrap skip)"
+            ;;
+        6) WITH_BOOT="$(toggle_bool "${WITH_BOOT}")" ;;
+        7) DRY_RUN="$(toggle_bool "${DRY_RUN}")" ;;
+    esac
+}
+
+item_hint() {
+    case "$1" in
+        0) printf 'Hyprland display & scaling preset -> ~/.config/hypr/host.lua' ;;
+        1) printf 'Vulkan / VA-API driver packages + GPU env flags' ;;
+        2) printf 'Brave, Antigravity, Spotify, TUI, Docker, CUPS, KDE Connect' ;;
+        3) printf 'Laptop power/backlight tools (brightnessctl, smartmontools)' ;;
+        4) printf 'systemd-resolved, ZRAM sysctl, journald cap, Brave/Spicetify debloat' ;;
+        5) printf 'AUR helper for ttf-geist, qt6ct-kde, spotify, quickshell' ;;
+        6) printf 'Build & install Dark Mondlicht SDDM + GRUB theme (sudo)' ;;
+        7) printf 'Preview commands & diffs without modifying packages or files' ;;
+        8)
+            if [[ "${DRY_RUN}" -eq 1 ]]; then
+                printf 'Ready (Dry-Run): %s · gpu-%s · aur=%s' "${PROFILE}" "${GPU}" "${AUR_MODE}"
+            else
+                printf 'Ready to install: %s · gpu-%s · aur=%s' "${PROFILE}" "${GPU}" "${AUR_MODE}"
+            fi
+            ;;
+    esac
+}
+
+tui_cleanup() {
+    [[ -n "${C_SHOW}" ]] && printf '%s' "${C_SHOW}" || true
+}
+
+render_tui() {
+    local sel="$1"
+    local labels=(
+        "Machine Profile"
+        "GPU Preset"
+        "Desktop & Apps"
+        "Laptop & Power"
+        "Tuning & Debloat"
+        "AUR Helper"
+        "Boot & Lock Stack"
+        "Dry-Run Mode"
+    )
+    local descs=(
+        "pc-standard | laptop-standard | laptop-hidpi"
+        "intel | amd | nvidia | hybrid"
+        "Brave, Antigravity, Spotify, TUI, KDE Connect"
+        "brightnessctl, smartmontools"
+        "Brave policy/VA-API, Spicetify, ZRAM, journald"
+        "yay | paru | bootstrap | skip"
+        "SDDM + Dark Mondlicht GRUB (needs sudo)"
+        "Simulate without changing system"
+    )
+
+    printf '\033[H'
+    printf '%s╭──────────────────────────────────────────────────────────────────────╮%s\033[K\n' "${C_DIM}" "${C_RST}"
+    printf '%s│%s  %s☽  Mondlicht Arch Installer%s   %sHyprland · Quickshell · Systemd%s       %s│%s\033[K\n' \
         "${C_DIM}" "${C_RST}" "${C_BOLD}${C_BLUE}" "${C_RST}" "${C_LAV}" "${C_RST}" "${C_DIM}" "${C_RST}"
-    printf '%s├──────────────────────────────────────────────────────────────────────┤%s\n' "${C_DIM}" "${C_RST}"
-    printf '  %sSystem%s : %s · %s RAM · Boot: %s\n' "${C_DIM}" "${C_RST}" "${CPU_MODEL}" "${RAM_TOTAL}" "${BOOTLOADER}"
-    printf '  %sGPU%s    : %s\n' "${C_DIM}" "${C_RST}" "${GPU_NAME}"
-    printf '  %sRepo%s   : %s\n' "${C_DIM}" "${C_RST}" "${REPO_DIR}"
-    printf '%s├──────────────────────────────────────────────────────────────────────┤%s\n' "${C_DIM}" "${C_RST}"
-    printf '  %s[1]%s Machine Profile   : %s%-16s%s  %s(pc | laptop | laptop-hidpi)%s\n' "${C_BLUE}" "${C_RST}" "${C_BOLD}${C_BLUE}" "${PROFILE}" "${C_RST}" "${C_DIM}" "${C_RST}"
-    printf '  %s[2]%s GPU Preset        : %s%-16s%s  %s(intel | amd | nvidia | hybrid)%s\n' "${C_BLUE}" "${C_RST}" "${C_BOLD}${C_BLUE}" "${GPU}" "${C_RST}" "${C_DIM}" "${C_RST}"
-    printf '  %s[3]%s Desktop & Apps    : %s   %sBrave, Antigravity, Spotify, TUI, KDE Connect%s\n' "${C_BLUE}" "${C_RST}" "$(pill_bool "${WITH_APPS}")" "${C_DIM}" "${C_RST}"
-    printf '  %s[4]%s Laptop & Power    : %s   %sbrightnessctl, smartmontools%s\n' "${C_BLUE}" "${C_RST}" "$(pill_bool "${WITH_LAPTOP}")" "${C_DIM}" "${C_RST}"
-    printf '  %s[5]%s Tuning & Debloat  : %s   %sBrave policy/VA-API, Spicetify, ZRAM, journald%s\n' "${C_BLUE}" "${C_RST}" "$(pill_bool "${WITH_TUNING}")" "${C_DIM}" "${C_RST}"
-    printf '  %s[6]%s AUR Helper        : %s%-16s%s  %s(yay | paru | bootstrap | skip)%s\n' "${C_BLUE}" "${C_RST}" "${C_BOLD}${C_LAV}" "${AUR_MODE}" "${C_RST}" "${C_DIM}" "${C_RST}"
-    printf '  %s[7]%s Boot & Lock Stack : %s   %sSDDM + Dark Mondlicht GRUB (needs sudo)%s\n' "${C_BLUE}" "${C_RST}" "$(pill_bool "${WITH_BOOT}")" "${C_DIM}" "${C_RST}"
-    printf '  %s[8]%s Dry-Run Mode      : %s   %sSimulate without changing system%s\n' "${C_BLUE}" "${C_RST}" "$(pill_bool "${DRY_RUN}")" "${C_DIM}" "${C_RST}"
-    printf '%s├──────────────────────────────────────────────────────────────────────┤%s\n' "${C_DIM}" "${C_RST}"
-    printf '  %s[1-8]%s toggle   %s[i]%s install   %s[r]%s re-detect   %s[q]%s quit\n' \
-        "${C_TXT}" "${C_DIM}" "${C_OK}${C_BOLD}" "${C_DIM}" "${C_BLUE}" "${C_DIM}" "${C_CRIT}" "${C_RST}"
-    printf '%s╰──────────────────────────────────────────────────────────────────────╯%s\n' "${C_DIM}" "${C_RST}"
+    printf '%s├──────────────────────────────────────────────────────────────────────┤%s\033[K\n' "${C_DIM}" "${C_RST}"
+    printf '  %sSystem%s : %s · %s RAM · Boot: %s\033[K\n' "${C_DIM}" "${C_RST}" "${CPU_MODEL}" "${RAM_TOTAL}" "${BOOTLOADER}"
+    printf '  %sGPU%s    : %s\033[K\n' "${C_DIM}" "${C_RST}" "${GPU_NAME}"
+    printf '  %sRepo%s   : %s\033[K\n' "${C_DIM}" "${C_RST}" "${REPO_DIR}"
+    printf '%s├──────────────────────────────────────────────────────────────────────┤%s\033[K\n' "${C_DIM}" "${C_RST}"
+
+    local i val_str row_bg marker num_col label_col val_col
+    for (( i = 0; i < 8; i++ )); do
+        if [[ "$i" -eq "${sel}" ]]; then
+            row_bg="${C_SEL}"
+            marker="${C_LAV}${C_BOLD}▸${C_RST}${row_bg}"
+            num_col="${C_LAV}${C_BOLD}"
+            label_col="${C_TXT}${C_BOLD}"
+            val_col="${C_BLUE}${C_BOLD}"
+        else
+            row_bg=""
+            marker=" "
+            num_col="${C_BLUE}"
+            label_col="${C_TXT}"
+            val_col="${C_BLUE}"
+        fi
+
+        case "$i" in
+            0) val_str="$(printf '%s‹ %-15s ›%s' "${val_col}" "${PROFILE}" "${C_RST}${row_bg}")" ;;
+            1) val_str="$(printf '%s‹ %-15s ›%s' "${val_col}" "${GPU}" "${C_RST}${row_bg}")" ;;
+            2) val_str="$(pill_bool "${WITH_APPS}")${row_bg}             " ;;
+            3) val_str="$(pill_bool "${WITH_LAPTOP}")${row_bg}             " ;;
+            4) val_str="$(pill_bool "${WITH_TUNING}")${row_bg}             " ;;
+            5) val_str="$(printf '%s‹ %-15s ›%s' "${C_LAV}${C_BOLD}" "${AUR_MODE}" "${C_RST}${row_bg}")" ;;
+            6) val_str="$(pill_bool "${WITH_BOOT}")${row_bg}             " ;;
+            7) val_str="$(pill_bool "${DRY_RUN}")${row_bg}             " ;;
+        esac
+
+        printf '%s %s %s[%d]%s %s%-18s%s %s  %s%s%s\033[K\n' \
+            "${row_bg}" "${marker}" "${num_col}" "$((i + 1))" "${C_RST}${row_bg}" \
+            "${label_col}" "${labels[$i]}" "${C_RST}${row_bg}" \
+            "${val_str}" \
+            "${C_DIM}" "${descs[$i]}" "${C_RST}"
+    done
+
+    printf '%s├──────────────────────────────────────────────────────────────────────┤%s\033[K\n' "${C_DIM}" "${C_RST}"
+    local action_label="Start Installation"
+    [[ "${DRY_RUN}" -eq 1 ]] && action_label="Start Dry-Run Simulation"
+    if [[ "${sel}" -eq 8 ]]; then
+        printf '%s %s▸%s%s  %s▶ %-26s%s  %sPress Enter or i to begin%s\033[K\n' \
+            "${C_SEL}" "${C_LAV}${C_BOLD}" "${C_RST}" "${C_SEL}" \
+            "${C_OK}${C_BOLD}" "${action_label}" "${C_RST}${C_SEL}" \
+            "${C_DIM}" "${C_RST}"
+    else
+        printf '    %s▶ %-26s%s  %sPress Enter on this row or i to begin%s\033[K\n' \
+            "${C_OK}" "${action_label}" "${C_RST}" \
+            "${C_DIM}" "${C_RST}"
+    fi
+
+    printf '%s├──────────────────────────────────────────────────────────────────────┤%s\033[K\n' "${C_DIM}" "${C_RST}"
+    printf '  %s·%s %s%s%s\033[K\n' "${C_LAV}" "${C_RST}" "${C_TXT}" "$(item_hint "${sel}")" "${C_RST}"
+    printf '  %s↑↓/jk%s move · %sSpace/←→%s change · %sEnter%s select · %sr%s re-detect · %si%s install · %sq%s quit\033[K\n' \
+        "${C_TXT}" "${C_DIM}" "${C_TXT}" "${C_DIM}" "${C_TXT}" "${C_DIM}" "${C_BLUE}" "${C_DIM}" "${C_OK}${C_BOLD}" "${C_DIM}" "${C_CRIT}" "${C_RST}"
+    printf '%s╰──────────────────────────────────────────────────────────────────────╯%s\033[K\n\033[J' "${C_DIM}" "${C_RST}"
 }
 
 if [[ "${AUTO_YES}" -eq 0 ]]; then
@@ -260,48 +402,60 @@ if [[ "${AUTO_YES}" -eq 0 ]]; then
         printf 'Non-interactive terminal detected; pass --yes to install cleanly.\n' >&2
         exit 1
     fi
+    selected=0
+    key=""
+    k1=""
+    k2=""
+    trap 'tui_cleanup' EXIT INT TERM
+    printf '\033[2J\033[H%s' "${C_HIDE}"
     while true; do
-        show_menu
-        read -rp "  ${C_LAV}>${C_RST} Select option: " choice
-        case "${choice}" in
-            1)
-                case "${PROFILE}" in
-                    pc-standard)     PROFILE="laptop-standard" ;;
-                    laptop-standard) PROFILE="laptop-hidpi" ;;
-                    *)               PROFILE="pc-standard" ;;
+        render_tui "${selected}"
+        IFS= read -rsn1 key || { tui_cleanup; trap - EXIT INT TERM; printf '\n'; exit 0; }
+        if [[ "${key}" == $'\033' ]]; then
+            IFS= read -rsn1 -t 0.05 k1 || k1=""
+            if [[ "${k1}" == "[" || "${k1}" == "O" ]]; then
+                IFS= read -rsn1 -t 0.05 k2 || k2=""
+                case "${k2}" in
+                    A) selected=$(( (selected + 8) % 9 )) ;;
+                    B) selected=$(( (selected + 1) % 9 )) ;;
+                    C) [[ "${selected}" -lt 8 ]] && apply_item_action "${selected}" 1 ;;
+                    D) [[ "${selected}" -lt 8 ]] && apply_item_action "${selected}" -1 ;;
                 esac
-                [[ "${LAPTOP_SET}" -eq 0 ]] && WITH_LAPTOP="$([[ "${PROFILE}" == laptop-* ]] && echo 1 || echo 0)"
-                ;;
-            2)
-                case "${GPU}" in
-                    intel)  GPU="amd" ;;
-                    amd)    GPU="nvidia" ;;
-                    nvidia) GPU="hybrid" ;;
-                    *)      GPU="intel" ;;
-                esac
-                ;;
-            3) WITH_APPS="$(toggle_bool "${WITH_APPS}")"; APPS_SET=1 ;;
-            4) WITH_LAPTOP="$(toggle_bool "${WITH_LAPTOP}")"; LAPTOP_SET=1 ;;
-            5) WITH_TUNING="$(toggle_bool "${WITH_TUNING}")"; TUNING_SET=1 ;;
-            6)
-                case "${AUR_MODE}" in
-                    yay)       AUR_MODE="paru" ;;
-                    paru)      AUR_MODE="bootstrap" ;;
-                    bootstrap) AUR_MODE="skip" ;;
-                    *)         AUR_MODE="yay" ;;
-                esac
-                ;;
-            7) WITH_BOOT="$(toggle_bool "${WITH_BOOT}")" ;;
-            8) DRY_RUN="$(toggle_bool "${DRY_RUN}")" ;;
-            r|R)
-                PROFILE=""; GPU=""; AUR_MODE=""; LAPTOP_SET=0
-                detect_hardware
-                ;;
-            i|I) break ;;
-            q|Q) printf '  %sAborted.%s\n' "${C_WARN}" "${C_RST}"; exit 0 ;;
-            *) warn_msg "Invalid option: ${choice}"; sleep 0.6 ;;
-        esac
+            fi
+        else
+            case "${key}" in
+                k|K) selected=$(( (selected + 8) % 9 )) ;;
+                j|J) selected=$(( (selected + 1) % 9 )) ;;
+                l|L) [[ "${selected}" -lt 8 ]] && apply_item_action "${selected}" 1 ;;
+                h|H) [[ "${selected}" -lt 8 ]] && apply_item_action "${selected}" -1 ;;
+                " "|"")
+                    if [[ "${selected}" -eq 8 ]]; then
+                        break
+                    else
+                        apply_item_action "${selected}" 1
+                    fi
+                    ;;
+                [1-8])
+                    selected=$((key - 1))
+                    apply_item_action "${selected}" 1
+                    ;;
+                r|R)
+                    PROFILE=""; GPU=""; AUR_MODE=""; LAPTOP_SET=0
+                    detect_hardware
+                    ;;
+                i|I) break ;;
+                q|Q)
+                    tui_cleanup
+                    trap - EXIT INT TERM
+                    printf '\n  %sAborted.%s\n' "${C_WARN}" "${C_RST}"
+                    exit 0
+                    ;;
+            esac
+        fi
     done
+    tui_cleanup
+    trap - EXIT INT TERM
+    printf '\n'
 fi
 
 # Gather packages
