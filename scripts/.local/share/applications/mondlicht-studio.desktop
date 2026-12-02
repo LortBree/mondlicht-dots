@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mondlicht Studio
+GenericName=Creative Scratchpad
+Comment=Scratchpad & Notes Studio for Mondlicht Desktop
+Exec=sh -c "$HOME/.local/bin/mondlicht-studio"
+Icon=mondlicht-studio
+Terminal=false
+Categories=Utility;TextEditor;
+Keywords=notes;studio;scratchpad;markdown;mondlicht;
+StartupNotify=false

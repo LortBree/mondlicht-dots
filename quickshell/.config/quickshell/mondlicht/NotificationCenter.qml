@@ -7,6 +7,21 @@ Scope {
     id: root
     required property var shell
 
+    function extractPath(n) {
+        const txt = (n.summary || "") + "\n" + (n.body || "");
+        const m = txt.match(/(\/(?:home|tmp|var|mnt|media)\/[^\s'"]+)/);
+        return m ? m[1] : "";
+    }
+
+    function isScreenshotNotif(n, path) {
+        return (n.appName || "") === "Screenshot" && /\.(png|jpe?g|webp)$/i.test(path);
+    }
+
+    function openInSatty(path) {
+        if (!path) return;
+        Quickshell.execDetached(["satty", "--filename", path, "--output-filename", path, "--copy-command", "wl-copy"]);
+    }
+
     // 1. Floating Top-Right Toasts
     PanelWindow {
         id: toastWin
@@ -38,22 +53,24 @@ Scope {
                 Rectangle {
                     id: toastCard
                     required property var modelData
-                    readonly property string detectedPath: {
-                        const txt = (modelData.summary || "") + "\n" + (modelData.body || "");
-                        const m = txt.match(/(\/(?:home|tmp|var|mnt|media)\/[^\s'"]+)/);
-                        return m ? m[1] : "";
-                    }
+                    readonly property string detectedPath: root.extractPath(modelData)
+                    readonly property bool isScreenshot: root.isScreenshotNotif(modelData, detectedPath)
                     Layout.fillWidth: true
                     implicitHeight: toastInner.implicitHeight + 22
                     radius: 12
                     color: Theme.voidBg
                     border.width: 1
-                    border.color: Theme.rim
+                    border.color: toastCard.isScreenshot ? Theme.accent : Theme.rim
 
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.shell.removeToast(modelData)
+                        onClicked: {
+                            if (toastCard.isScreenshot) {
+                                root.openInSatty(toastCard.detectedPath);
+                            }
+                            root.shell.removeToast(modelData);
+                        }
                     }
 
                     ColumnLayout {
@@ -64,7 +81,7 @@ Scope {
                             verticalCenter: parent.verticalCenter
                             margins: 12
                         }
-                        spacing: 4
+                        spacing: 5
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -76,10 +93,24 @@ Scope {
                                 font.weight: Font.DemiBold
                                 Layout.fillWidth: true
                             }
-                            Text {
-                                text: "✕"
-                                color: Theme.muted
-                                font.pixelSize: 10
+                            Rectangle {
+                                width: 20; height: 20; radius: 6
+                                color: xHov.hovered ? Theme.elevatedBg : "transparent"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "✕"
+                                    color: Theme.muted
+                                    font.pixelSize: 10
+                                }
+                                HoverHandler { id: xHov; cursorShape: Qt.PointingHandCursor }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: function(m) {
+                                        m.accepted = true;
+                                        root.shell.removeToast(toastCard.modelData);
+                                    }
+                                }
                             }
                         }
 
@@ -95,10 +126,33 @@ Scope {
                             elide: Text.ElideRight
                         }
 
-                        Text {
-                            visible: (modelData.body || "").length > 0
+                        // Rounded screenshot thumbnail preview when captured
+                        Rectangle {
+                            visible: toastCard.isScreenshot
                             Layout.fillWidth: true
-                            text: modelData.body || ""
+                            Layout.preferredHeight: 110
+                            radius: 8
+                            clip: true
+                            color: Theme.surfaceSoft
+                            border.width: 1
+                            border.color: Theme.rim
+
+                            Image {
+                                anchors.fill: parent
+                                source: toastCard.isScreenshot ? ("file://" + toastCard.detectedPath) : ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                                smooth: true
+                                cache: false
+                            }
+                        }
+
+                        Text {
+                            visible: toastCard.isScreenshot || (modelData.body || "").length > 0
+                            Layout.fillWidth: true
+                            text: toastCard.isScreenshot
+                                ? "Copied to clipboard · Click to annotate in Satty"
+                                : (modelData.body || "")
                             color: Theme.muted
                             font.family: Theme.fontSans
                             font.pixelSize: 11
@@ -155,7 +209,7 @@ Scope {
                                 Text {
                                     id: openLbl
                                     anchors.centerIn: parent
-                                    text: "Open"
+                                    text: toastCard.isScreenshot ? "Annotate" : "Open"
                                     color: openHov.hovered ? Theme.accentFg : Theme.text
                                     font.family: Theme.fontSans
                                     font.pixelSize: 10
@@ -166,7 +220,11 @@ Scope {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        Quickshell.execDetached(["xdg-open", toastCard.detectedPath]);
+                                        if (toastCard.isScreenshot) {
+                                            root.openInSatty(toastCard.detectedPath);
+                                        } else {
+                                            Quickshell.execDetached(["xdg-open", toastCard.detectedPath]);
+                                        }
                                         root.shell.removeToast(toastCard.modelData);
                                     }
                                 }
@@ -370,13 +428,31 @@ Scope {
                     model: root.shell.notifModel
 
                     delegate: Rectangle {
+                        id: histCard
                         required property var modelData
+                        readonly property string detectedPath: root.extractPath(modelData)
+                        readonly property bool isScreenshot: root.isScreenshotNotif(modelData, detectedPath)
                         width: ListView.view.width
                         implicitHeight: nInner.implicitHeight + 20
                         radius: 10
-                        color: Theme.glassBg
+                        color: histHov.hovered && histCard.isScreenshot ? Theme.elevatedBg : Theme.glassBg
                         border.width: 1
                         border.color: Theme.rim
+
+                        HoverHandler {
+                            id: histHov
+                            cursorShape: histCard.isScreenshot ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: histCard.isScreenshot
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                root.openInSatty(histCard.detectedPath);
+                                root.shell.notifOpen = false;
+                            }
+                        }
 
                         ColumnLayout {
                             id: nInner
@@ -406,7 +482,10 @@ Scope {
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: modelData.dismiss()
+                                        onClicked: function(m) {
+                                            m.accepted = true;
+                                            modelData.dismiss();
+                                        }
                                     }
                                 }
                             }
@@ -422,9 +501,11 @@ Scope {
                             }
 
                             Text {
-                                visible: (modelData.body || "").length > 0
+                                visible: histCard.isScreenshot || (modelData.body || "").length > 0
                                 Layout.fillWidth: true
-                                text: modelData.body || ""
+                                text: histCard.isScreenshot
+                                    ? "Copied to clipboard · Click to annotate in Satty"
+                                    : (modelData.body || "")
                                 color: Theme.muted
                                 font.family: Theme.fontSans
                                 font.pixelSize: 11

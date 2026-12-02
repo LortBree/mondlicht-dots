@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14192A"/>
+      <stop offset="100%" stop-color="#080A10"/>
+    </linearGradient>
+    <radialGradient id="recGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#F06880" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#F06880" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect x="3" y="3" width="58" height="58" rx="15" fill="url(#bgGrad)" stroke="#DCE4F7" stroke-opacity="0.18" stroke-width="1.5"/>
+
+  <!-- Precision viewfinder corners -->
+  <g fill="none" stroke="#DCE4F7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 14,22 L 14,15 Q 14,14 15,14 L 22,14"/>
+    <path d="M 42,14 L 49,14 Q 50,14 50,15 L 50,22"/>
+    <path d="M 14,42 L 14,49 Q 14,50 15,50 L 22,50"/>
+    <path d="M 42,50 L 49,50 Q 50,50 50,49 L 50,42"/>
+  </g>
+
+  <!-- Optical aperture ring -->
+  <circle cx="32" cy="32" r="12.2" fill="none" stroke="#9CB3F0" stroke-opacity="0.45" stroke-width="1.6"/>
+  <circle cx="32" cy="32" r="8.8" fill="none" stroke="#DCE4F7" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="4 3"/>
+
+  <!-- Crimson-rose REC dot -->
+  <circle cx="32" cy="32" r="9.5" fill="url(#recGlow)"/>
+  <circle cx="32" cy="32" r="4.6" fill="#EA627B"/>
+  <circle cx="30.6" cy="30.6" r="1.2" fill="#FFD6DF" fill-opacity="0.65"/>
+</svg>

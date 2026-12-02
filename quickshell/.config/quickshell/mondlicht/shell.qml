@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 import Quickshell.Services.UPower
+import "apps" as Apps
 
 ShellRoot {
     id: root
@@ -55,11 +56,22 @@ ShellRoot {
     property bool guideOpen: false
     property bool clipboardOpen: false
     property bool settingsOpen: false
+    property string settingsTab: "system"
+    property string settingsSection: ""
+    property bool studioOpen: false
+    property bool pulseOpen: false
+    property bool captureOpen: false
+    property bool focusRunning: false
+    property int focusTotalSec: 1500
+    property int focusRemainingSec: 1500
+    readonly property int focusSecs: focusRemainingSec
+    property string focusLabel: "Deep Focus"
     property bool nightLightOn: false
-    property bool keepAwakeOn: false
+    property int nightLightTemp: 4200
     property bool dndOn: false
     property bool recordingOn: false
     property int recordingSecs: 0
+    property bool keepAwakeOn: false
     property bool ecoModeOn: false
     property int lastBatAlertLevel: 100
     property int lastPowerState: -1
@@ -68,6 +80,11 @@ ShellRoot {
 
     property var toastItems: []
     readonly property alias notifModel: notifServer.trackedNotifications
+
+    SystemBackend {
+        id: sysBackend
+        shell: root
+    }
 
     function openOnly(panel, preferredScreen) {
         if (panel) root.modalScreen = preferredScreen || root.focusedScreen || root.ambientScreen;
@@ -82,9 +99,37 @@ ShellRoot {
         root.clipboardOpen = (panel === "clipboard") ? !root.clipboardOpen : false;
     }
 
-    function openSettings() {
+    function openSettingsTab(tab, section) {
+        if (tab && tab.length > 0) root.settingsTab = tab;
+        root.settingsSection = section || "";
         root.openOnly("");
         root.settingsOpen = true;
+    }
+
+    function openSettings() {
+        root.openSettingsTab(root.settingsTab || "system", "");
+    }
+
+    function toggleStudio() {
+        const next = !root.studioOpen;
+        if (next) root.openOnly("");
+        root.studioOpen = next;
+    }
+
+    function togglePulse() {
+        const next = !root.pulseOpen;
+        if (next) root.openOnly("");
+        root.pulseOpen = next;
+    }
+
+    function toggleCapture() {
+        const next = !root.captureOpen;
+        if (next) root.openOnly("");
+        root.captureOpen = next;
+    }
+
+    function removeToast(notif) {
+        root.toastItems = root.toastItems.filter(n => n !== notif);
     }
 
     function checkBattery() {
@@ -121,15 +166,26 @@ ShellRoot {
         onTriggered: root.recordingSecs++
     }
 
+    Timer {
+        interval: 1000
+        running: root.focusRunning
+        repeat: true
+        onTriggered: {
+            if (root.focusRemainingSec > 1) {
+                root.focusRemainingSec--;
+            } else {
+                root.focusRunning = false;
+                root.focusRemainingSec = root.focusTotalSec;
+                Quickshell.execDetached(["notify-send", "-a", "Mondlicht Focus", root.focusLabel + " Complete", "Take a short break!"]);
+            }
+        }
+    }
+
     Connections {
         target: UPower.displayDevice
         function onReadyChanged() { root.checkBattery(); }
         function onStateChanged() { root.checkBattery(); }
         function onPercentageChanged() { root.checkBattery(); }
-    }
-
-    function removeToast(notif) {
-        root.toastItems = root.toastItems.filter(n => n !== notif);
     }
 
     function clearNotifications() {
@@ -205,11 +261,19 @@ ShellRoot {
         function toggleGuide(): void { root.openOnly("guide"); }
         function toggleClipboard(): void { root.openOnly("clipboard"); }
         function openSettings(): void { root.openSettings(); }
+        function openSettingsTab(tab: string, section: string): void { root.openSettingsTab(tab, section); }
         function toggleSettings(): void {
-            if (!root.settingsOpen) root.openOnly("");
-            root.settingsOpen = !root.settingsOpen;
+            if (!root.settingsOpen) root.openSettings();
+            else root.settingsOpen = false;
         }
+        function toggleStudio(): void { root.toggleStudio(); }
+        function togglePulse(): void { root.togglePulse(); }
+        function toggleCapture(): void { root.toggleCapture(); }
+        function toggleTheme(): void { sysBackend.switchTheme("toggle"); }
         function setNightLight(on: bool): void { root.nightLightOn = on; }
+        function setNightLightTemp(temp: int): void {
+            if (temp >= 2500 && temp <= 6500) root.nightLightTemp = temp;
+        }
         function setRecording(on: bool): void {
             if (on && !root.recordingOn) root.recordingSecs = 0;
             root.recordingOn = on;
@@ -225,6 +289,7 @@ ShellRoot {
             id: screenScope
             required property var modelData
 
+            DesktopIcons { shell: root; screen: screenScope.modelData }
             TopCapsule { shell: root; screen: screenScope.modelData }
             LeftWorkspaces { shell: root; screen: screenScope.modelData }
             StatusSidebar { shell: root; screen: screenScope.modelData }
@@ -233,7 +298,7 @@ ShellRoot {
     }
 
     ClockPopover { shell: root }
-    QuickSettingsPanel { shell: root }
+    QuickSettingsPanel { shell: root; backend: sysBackend }
     NotificationCenter { shell: root }
     AppLauncher { shell: root }
     ActivitiesOverview { shell: root }
@@ -261,6 +326,21 @@ ShellRoot {
 
     LazyLoader {
         active: root.settingsOpen
-        SettingsWindow { shell: root }
+        SettingsWindow { shell: root; backend: sysBackend }
+    }
+
+    LazyLoader {
+        active: root.studioOpen
+        Apps.MondlichtStudio { shell: root; backend: sysBackend }
+    }
+
+    LazyLoader {
+        active: root.pulseOpen
+        Apps.MondlichtPulse { shell: root; backend: sysBackend }
+    }
+
+    LazyLoader {
+        active: root.captureOpen
+        Apps.MondlichtCapture { shell: root; backend: sysBackend }
     }
 }

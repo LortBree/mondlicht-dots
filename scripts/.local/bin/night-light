@@ -1,17 +1,47 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TEMP_K="4200"
+CACHE_FILE="${HOME}/.cache/night-light-temp"
+DEFAULT_TEMP="4200"
+
+read_temp() {
+    local t=""
+    [[ -f "${CACHE_FILE}" ]] && t="$(tr -cd '0-9' < "${CACHE_FILE}" | head -c 5 || true)"
+    if [[ -n "${t}" && "${t}" -ge 2500 && "${t}" -le 6500 ]]; then
+        printf '%s\n' "${t}"
+    else
+        printf '%s\n' "${DEFAULT_TEMP}"
+    fi
+}
 
 if [[ "${1:-}" == "--status" ]]; then
+    TEMP_K="$(read_temp)"
     if pgrep -x hyprsunset >/dev/null 2>&1; then
-        printf '{"text":"󰖔","class":"active","tooltip":"Night light ON (%sK)"}\n' "${TEMP_K}"
+        printf '{"text":"󰖔","class":"active","tooltip":"Night light ON (%sK)","temp":%s}\n' "${TEMP_K}" "${TEMP_K}"
     else
-        printf '{"text":"󰖨","class":"inactive","tooltip":"Night light OFF"}\n'
+        printf '{"text":"󰖨","class":"inactive","tooltip":"Night light OFF (%sK)","temp":%s}\n' "${TEMP_K}" "${TEMP_K}"
     fi
     exit 0
 fi
 
+if [[ "${1:-}" == "--temp" ]]; then
+    NEW_T="${2:-}"
+    if ! [[ "${NEW_T}" =~ ^[0-9]+$ ]] || [[ "${NEW_T}" -lt 2500 ]] || [[ "${NEW_T}" -gt 6500 ]]; then
+        printf 'Usage: %s --temp <2500..6500> [--apply]\n' "$0" >&2
+        exit 1
+    fi
+    mkdir -p "$(dirname "${CACHE_FILE}")"
+    printf '%s\n' "${NEW_T}" > "${CACHE_FILE}"
+    qs -c mondlicht ipc call shell setNightLightTemp "${NEW_T}" >/dev/null 2>&1 || true
+    if pgrep -x hyprsunset >/dev/null 2>&1 || [[ "${3:-}" == "--apply" ]]; then
+        pkill -x hyprsunset >/dev/null 2>&1 || true
+        setsid -f hyprsunset -t "${NEW_T}" </dev/null >/dev/null 2>&1
+        qs -c mondlicht ipc call shell setNightLight true >/dev/null 2>&1 || true
+    fi
+    exit 0
+fi
+
+TEMP_K="$(read_temp)"
 if pgrep -x hyprsunset >/dev/null 2>&1; then
     pkill -x hyprsunset
     qs -c mondlicht ipc call shell setNightLight false >/dev/null 2>&1 || true

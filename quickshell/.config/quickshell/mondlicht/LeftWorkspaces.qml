@@ -16,7 +16,7 @@ PanelWindow {
     }
 
     property bool activeHover: false
-    readonly property bool revealed: activeHover || (win.shell.overviewOpen && win.screen === win.shell.targetScreen)
+    readonly property bool revealed: !ShellConfig.autoHideLeft || activeHover || (win.shell.overviewOpen && win.screen === win.shell.targetScreen)
 
     // Fixed window dimensions + un-animated Region mask eliminates resize buffer churn
     implicitWidth: 64
@@ -87,7 +87,7 @@ PanelWindow {
             }
             implicitWidth: 44
             implicitHeight: col.implicitHeight + 20
-            radius: 22
+            radius: Math.min(20, ShellConfig.cornerRadius + 3)
             color: Theme.voidBg
             border.width: 1
             border.color: Theme.rim
@@ -95,24 +95,37 @@ PanelWindow {
 
             transform: Translate {
                 x: win.revealed ? 0 : -60
-                Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on x { SpringAnimation { spring: 3.6; damping: 0.28 } }
             }
-            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-            Behavior on implicitHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on implicitHeight { SpringAnimation { spring: 3.6; damping: 0.28 } }
+
+            // Inner top-edge specular sheen
+            Rectangle {
+                anchors { top: parent.top; left: parent.left; right: parent.right; margins: 1 }
+                height: 14
+                radius: Math.max(4, rail.radius - 1)
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.sheen }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
 
             ColumnLayout {
                 id: col
                 anchors.centerIn: parent
                 spacing: 10
 
-                // GNOME Activities button
+                // Activities / Overview trigger
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     width: 30
                     height: 30
-                    radius: 15
+                    radius: Math.min(12, ShellConfig.cornerRadius)
                     color: win.shell.overviewOpen ? Theme.accent : (actHover.hovered ? Theme.elevatedBg : "transparent")
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    border.width: actHover.hovered && !win.shell.overviewOpen ? 1 : 0
+                    border.color: Theme.rim
+                    Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 140 } }
 
                     Text {
                         anchors.centerIn: parent
@@ -137,37 +150,80 @@ PanelWindow {
                     color: Theme.rim
                 }
 
-                Repeater {
-                    model: win.normalWorkspaces()
+                // Orbital Constellation vertical track + workspace nodes
+                Item {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: 32
+                    implicitHeight: wsCol.implicitHeight
 
                     Rectangle {
-                        required property var modelData
-                        readonly property bool isFocused: modelData.focused
-                        Layout.alignment: Qt.AlignHCenter
-                        width: 28
-                        implicitHeight: isFocused ? 34 : 24
-                        radius: 12
-                        color: isFocused ? Theme.accent : (wsHover.hovered ? Theme.elevatedBg : "#1a2030")
-                        border.width: isFocused ? 0 : 1
-                        border.color: Theme.rim
-
-                        Behavior on implicitHeight { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
-                        Behavior on color { ColorAnimation { duration: 150 } }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData.id
-                            color: isFocused ? Theme.accentFg : Theme.muted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: isFocused ? Font.Bold : Font.Medium
+                        anchors {
+                            top: parent.top
+                            bottom: parent.bottom
+                            topMargin: 8
+                            bottomMargin: 8
+                            horizontalCenter: parent.horizontalCenter
                         }
+                        width: 1
+                        color: Theme.rim
+                    }
 
-                        HoverHandler { id: wsHover; cursorShape: Qt.PointingHandCursor }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Hyprland.dispatch('hl.dsp.focus({ workspace = ' + modelData.id + ' })')
+                    ColumnLayout {
+                        id: wsCol
+                        anchors.centerIn: parent
+                        spacing: 8
+
+                        Repeater {
+                            model: win.normalWorkspaces()
+
+                            Item {
+                                required property var modelData
+                                readonly property bool isFocused: modelData.focused
+                                Layout.alignment: Qt.AlignHCenter
+                                width: 32
+                                implicitHeight: isFocused ? 36 : 24
+
+                                Behavior on implicitHeight { SpringAnimation { spring: 3.6; damping: 0.28 } }
+
+                                // Soft orbital eclipse halo for active workspace
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    visible: isFocused
+                                    width: 32
+                                    height: parent.height
+                                    radius: Math.min(13, ShellConfig.cornerRadius + 1)
+                                    color: Theme.accentSoft
+                                }
+
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: isFocused ? 26 : 24
+                                    height: isFocused ? 32 : 24
+                                    radius: Math.min(11, ShellConfig.cornerRadius)
+                                    color: isFocused ? Theme.accent : (wsHover.hovered ? Theme.elevatedBg : Theme.surfaceSoft)
+                                    border.width: isFocused ? 0 : 1
+                                    border.color: wsHover.hovered ? Theme.accent : Theme.rim
+
+                                    Behavior on height { SpringAnimation { spring: 3.6; damping: 0.28 } }
+                                    Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 150 } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.id
+                                        color: isFocused ? Theme.accentFg : (wsHover.hovered ? Theme.text : Theme.muted)
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                        font.weight: isFocused ? Font.Bold : Font.Medium
+                                    }
+
+                                    HoverHandler { id: wsHover; cursorShape: Qt.PointingHandCursor }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: Hyprland.dispatch('hl.dsp.focus({ workspace = ' + modelData.id + ' })')
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -176,13 +232,16 @@ PanelWindow {
                     Layout.alignment: Qt.AlignHCenter
                     width: 28
                     height: 28
-                    radius: 14
+                    radius: Math.min(11, ShellConfig.cornerRadius)
                     color: addHover.hovered ? Theme.elevatedBg : "transparent"
+                    border.width: addHover.hovered ? 1 : 0
+                    border.color: Theme.rim
+                    Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 140 } }
 
                     Text {
                         anchors.centerIn: parent
                         text: "+"
-                        color: Theme.muted
+                        color: addHover.hovered ? Theme.accent : Theme.muted
                         font.family: Theme.fontSans
                         font.pixelSize: 16
                     }

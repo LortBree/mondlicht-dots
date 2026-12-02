@@ -19,11 +19,11 @@ PanelWindow {
     }
 
     property bool activeHover: false
-    readonly property bool revealed: activeHover || ((win.shell.quickSettingsOpen || win.shell.notifOpen || win.shell.overviewOpen) && win.screen === win.shell.targetScreen)
+    readonly property bool revealed: !ShellConfig.autoHideRight || activeHover || ((win.shell.quickSettingsOpen || win.shell.notifOpen || win.shell.overviewOpen) && win.screen === win.shell.targetScreen)
 
     // Fixed window bounds + un-animated Region mask eliminates resize buffer churn
     implicitWidth: 68
-    implicitHeight: 460
+    implicitHeight: 500
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Top
@@ -42,7 +42,7 @@ PanelWindow {
 
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property bool muted: sink && sink.audio ? sink.audio.muted : false
-    readonly property int volPct: sink && sink.audio ? Math.round(sink.audio.volume * 100) : 0
+    readonly property int volPct: sink && sink.audio ? Math.max(0, Math.min(100, Math.round(sink.audio.volume * 100))) : 0
     readonly property int batPct: UPower.displayDevice && UPower.displayDevice.ready ? Math.round(UPower.displayDevice.percentage * 100) : -1
     readonly property bool batCharging: UPower.displayDevice && UPower.displayDevice.state === UPowerDeviceState.Charging
 
@@ -128,7 +128,7 @@ PanelWindow {
             }
             implicitWidth: 50
             implicitHeight: col.implicitHeight + 22
-            radius: 25
+            radius: Math.min(20, ShellConfig.cornerRadius + 3)
             color: Theme.voidBg
             border.width: 1
             border.color: win.shell.quickSettingsOpen || win.shell.notifOpen ? Theme.accent : Theme.rim
@@ -136,36 +136,50 @@ PanelWindow {
 
             transform: Translate {
                 x: win.revealed ? 0 : 62
-                Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                Behavior on x { SpringAnimation { spring: 3.6; damping: 0.28 } }
             }
-            Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-            Behavior on implicitHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on implicitHeight { SpringAnimation { spring: 3.6; damping: 0.28 } }
+            Behavior on border.color { ColorAnimation { duration: 180 } }
+
+            // Inner top-edge specular sheen
+            Rectangle {
+                anchors { top: parent.top; left: parent.left; right: parent.right; margins: 1 }
+                height: 14
+                radius: Math.max(4, rail.radius - 1)
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.sheen }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
 
             ColumnLayout {
                 id: col
                 anchors.centerIn: parent
                 spacing: 10
 
-                // Windows-ordered status cluster (Wi-Fi, BT, Volume, Battery)
+                // Telemetry Strip Cluster (Wi-Fi, BT, Volume + gauge, Battery + bar)
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     width: 38
                     implicitHeight: winCluster.implicitHeight + 14
-                    radius: 14
+                    radius: Math.min(13, ShellConfig.cornerRadius)
                     color: clusterHover.hovered || win.shell.quickSettingsOpen ? Theme.elevatedBg : "transparent"
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    border.width: clusterHover.hovered || win.shell.quickSettingsOpen ? 1 : 0
+                    border.color: Theme.rim
+                    Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 140 } }
 
                     ColumnLayout {
                         id: winCluster
                         anchors.centerIn: parent
-                        spacing: 12
+                        spacing: 11
 
                         Text {
                             Layout.alignment: Qt.AlignHCenter
                             text: win.wifiEnabled ? "󰖩" : "󰖪"
                             color: win.wifiEnabled ? Theme.text : Theme.muted
                             font.family: Theme.fontMono
-                            font.pixelSize: 19
+                            font.pixelSize: 18
                         }
 
                         Text {
@@ -173,20 +187,23 @@ PanelWindow {
                             text: win.btPowered ? "󰂯" : "󰂲"
                             color: win.btPowered ? Theme.text : Theme.muted
                             font.family: Theme.fontMono
-                            font.pixelSize: 19
+                            font.pixelSize: 18
                         }
 
+                        // Volume icon synced to audio level
                         Item {
                             Layout.alignment: Qt.AlignHCenter
                             width: 30
                             height: 24
+
                             Text {
                                 anchors.centerIn: parent
                                 text: win.muted ? "󰖁" : (win.volPct < 35 ? "󰕿" : (win.volPct < 70 ? "󰖀" : "󰕾"))
                                 color: win.muted ? Theme.muted : Theme.text
                                 font.family: Theme.fontMono
-                                font.pixelSize: 19
+                                font.pixelSize: 18
                             }
+
                             WheelHandler {
                                 onWheel: function(event) {
                                     const delta = event.angleDelta.y > 0 ? "5%+" : "5%-";
@@ -195,23 +212,36 @@ PanelWindow {
                             }
                         }
 
+                        // Multi-step battery progress icon + percentage
                         ColumnLayout {
                             Layout.alignment: Qt.AlignHCenter
                             visible: win.batPct >= 0
                             spacing: 2
+
+                            readonly property color batCol: win.batCharging
+                                ? Theme.ok
+                                : (win.batPct <= 15 ? Theme.crit : (win.batPct <= 25 ? Theme.warn : Theme.text))
+
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
-                                text: win.batCharging ? "󰂄" : (win.batPct > 80 ? "󰁹" : (win.batPct > 50 ? "󰂀" : (win.batPct > 25 ? "󰁾" : "󰁺")))
-                                color: win.batPct <= 15 && !win.batCharging ? Theme.crit : (win.batPct <= 25 && !win.batCharging ? Theme.warn : Theme.text)
+                                text: {
+                                    const p = win.batPct;
+                                    if (win.batCharging) {
+                                        return p >= 100 ? "󰂅" : (p > 90 ? "󰂋" : (p > 80 ? "󰂊" : (p > 70 ? "󰢞" : (p > 60 ? "󰂉" : (p > 50 ? "󰢝" : (p > 40 ? "󰂈" : (p > 30 ? "󰂇" : (p > 20 ? "󰂆" : "󰢜"))))))));
+                                    }
+                                    return p > 90 ? "󰁹" : (p > 80 ? "󰂂" : (p > 70 ? "󰂁" : (p > 60 ? "󰂀" : (p > 50 ? "󰁿" : (p > 40 ? "󰁾" : (p > 30 ? "󰁽" : (p > 20 ? "󰁼" : (p > 10 ? "󰁻" : "󰁺"))))))));
+                                }
+                                color: parent.batCol
                                 font.family: Theme.fontMono
-                                font.pixelSize: 19
+                                font.pixelSize: 18
                             }
+
                             Text {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: win.batPct + "%"
                                 color: Theme.muted
                                 font.family: Theme.fontSans
-                                font.pixelSize: 10
+                                font.pixelSize: 9
                                 font.weight: Font.DemiBold
                             }
                         }
@@ -232,26 +262,42 @@ PanelWindow {
                     color: Theme.rim
                 }
 
-                // Native Notification Center bell
+                // Notification Center bell with glowing count dot
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
                     width: 34
                     height: 34
-                    radius: 12
+                    radius: Math.min(11, ShellConfig.cornerRadius)
                     color: win.shell.notifOpen ? Theme.elevatedBg : (bellHover.hovered ? Theme.elevatedBg : "transparent")
+                    border.width: win.shell.notifOpen || bellHover.hovered ? 1 : 0
+                    border.color: win.shell.notifOpen ? Theme.accent : Theme.rim
+                    Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 140 } }
+
                     Text {
                         anchors.centerIn: parent
                         text: win.shell.dndOn ? "󰂛" : "󰂜"
                         color: Theme.accent
                         font.family: Theme.fontMono
-                        font.pixelSize: 19
+                        font.pixelSize: 18
                     }
+
                     Rectangle {
                         visible: win.shell.notifModel.values.length > 0 && !win.shell.dndOn
-                        anchors { top: parent.top; right: parent.right; margins: 6 }
-                        width: 7; height: 7; radius: 4
-                        color: Theme.secondary
+                        anchors { top: parent.top; right: parent.right; margins: 4 }
+                        width: 11
+                        height: 11
+                        radius: 6
+                        color: Theme.accentSoft
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: Theme.secondary
+                        }
                     }
+
                     HoverHandler { id: bellHover; cursorShape: Qt.PointingHandCursor }
                     MouseArea {
                         anchors.fill: parent
@@ -260,7 +306,7 @@ PanelWindow {
                     }
                 }
 
-                // Filtered System Tray (excluding duplicate network/bluetooth applets)
+                // Filtered System Tray
                 Rectangle {
                     visible: win.filteredTray().length > 0
                     Layout.alignment: Qt.AlignHCenter

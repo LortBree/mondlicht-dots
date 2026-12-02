@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CACHE_DIR="${HOME}/.cache"
+MODE_FILE="${CACHE_DIR}/theme-mode"
+WALL_DIR="${HOME}/Pictures/Wallpapers"
+
+read_mode() {
+    local m=""
+    [[ -f "${MODE_FILE}" ]] && m="$(tr -d '[:space:]' < "${MODE_FILE}" || true)"
+    [[ "${m}" == "light" ]] && printf 'light\n' || printf 'dark\n'
+}
+
+usage() {
+    printf 'Usage: %s <dark|light|toggle|--status>\n' "$(basename "$0")" >&2
+    exit 1
+}
+
+[[ $# -eq 1 ]] || usage
+ARG="$1"
+
+case "${ARG}" in
+    --status)
+        MODE="$(read_mode)"
+        if [[ "${MODE}" == "light" ]]; then
+            printf '{"mode":"light","name":"Sun Gaze"}\n'
+        else
+            printf '{"mode":"dark","name":"Obsidian Luna"}\n'
+        fi
+        exit 0
+        ;;
+    dark|light)
+        TARGET_MODE="${ARG}"
+        ;;
+    toggle)
+        [[ "$(read_mode)" == "dark" ]] && TARGET_MODE="light" || TARGET_MODE="dark"
+        ;;
+    *)
+        usage
+        ;;
+esac
+
+if [[ "${TARGET_MODE}" == "light" ]]; then
+    GTK_THEME="adw-gtk3"
+    ICON_THEME="Papirus-Light"
+    PREFER_DARK="0"
+    COLOR_SCHEME="prefer-light"
+    QT_ICON="breeze"
+    DEFAULT_WALLS=("sun-gaze-dawn.png" "sun-gaze-horizon.png")
+else
+    GTK_THEME="adw-gtk3-dark"
+    ICON_THEME="Papirus-Dark"
+    PREFER_DARK="1"
+    COLOR_SCHEME="prefer-dark"
+    QT_ICON="breeze-dark"
+    DEFAULT_WALLS=("mondlicht-eclipse.png" "mondlicht-horizon.png")
+fi
+
+mkdir -p "${CACHE_DIR}"
+printf '%s\n' "${TARGET_MODE}" > "${MODE_FILE}"
+
+for ver in gtk-3.0 gtk-4.0; do
+    ini="${HOME}/.config/${ver}/settings.ini"
+    mkdir -p "$(dirname "${ini}")"
+    [[ -L "${ini}" ]] && rm -f "${ini}"
+    cat > "${ini}" <<EOF
+[Settings]
+gtk-theme-name=${GTK_THEME}
+gtk-icon-theme-name=${ICON_THEME}
+gtk-cursor-theme-name=capitaine-cursors
+gtk-cursor-theme-size=24
+gtk-font-name=Geist 10
+gtk-application-prefer-dark-theme=${PREFER_DARK}
+EOF
+done
+
+if command -v gsettings >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.interface color-scheme "${COLOR_SCHEME}" >/dev/null 2>&1 || true
+    gsettings set org.gnome.desktop.interface gtk-theme "${GTK_THEME}" >/dev/null 2>&1 || true
+    gsettings set org.gnome.desktop.interface icon-theme "${ICON_THEME}" >/dev/null 2>&1 || true
+    gsettings set org.gnome.desktop.interface cursor-theme 'capitaine-cursors' >/dev/null 2>&1 || true
+    gsettings set org.gnome.desktop.interface font-name 'Geist 10' >/dev/null 2>&1 || true
+fi
+
+write_qt_conf() {
+    local conf="$1" scheme="$2" style="$3"
+    mkdir -p "$(dirname "${conf}")"
+    [[ -L "${conf}" ]] && rm -f "${conf}"
+    cat > "${conf}" <<EOF
+[Appearance]
+color_scheme_path=${scheme}
+custom_palette=true
+icon_theme=${QT_ICON}
+standard_dialogs=default
+style=${style}
+
+[Fonts]
+fixed="GeistMono Nerd Font,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+general="Geist,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+EOF
+}
+
+write_qt_conf "${HOME}/.config/qt6ct/qt6ct.conf" "${HOME}/.local/share/color-schemes/Mondlicht.colors" "Breeze"
+write_qt_conf "${HOME}/.config/qt5ct/qt5ct.conf" "${HOME}/.config/qt5ct/colors/Mondlicht.conf" "Fusion"
+
+WALL=""
+MODE_WALL_CACHE="${CACHE_DIR}/wallpaper-${TARGET_MODE}"
+if [[ -f "${MODE_WALL_CACHE}" ]]; then
+    cached="$(head -n 1 "${MODE_WALL_CACHE}" || true)"
+    [[ -n "${cached}" && -f "${cached}" && -r "${cached}" ]] && WALL="${cached}"
+fi
+
+if [[ -z "${WALL}" ]]; then
+    for candidate in "${DEFAULT_WALLS[@]}"; do
+        if [[ -f "${WALL_DIR}/${candidate}" && -r "${WALL_DIR}/${candidate}" ]]; then
+            WALL="${WALL_DIR}/${candidate}"
+            break
+        fi
+    done
+fi
+
+if [[ -n "${WALL}" ]]; then
+    "${HOME}/.local/bin/set-wall" "${WALL}"
+fi

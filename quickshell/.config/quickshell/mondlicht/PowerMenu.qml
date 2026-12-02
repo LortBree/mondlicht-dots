@@ -144,7 +144,7 @@ PanelWindow {
                         color: active ? Theme.elevatedBg : Theme.glassBg
                         border.width: 1
                         border.color: active ? (modelData.danger ? Theme.crit : Theme.accent) : Theme.rim
-                        Behavior on color { ColorAnimation { duration: 140 } }
+                        Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 140 } }
 
                         ColumnLayout {
                             anchors.centerIn: parent
@@ -172,7 +172,7 @@ PanelWindow {
                                 width: 20
                                 height: 16
                                 radius: 4
-                                color: "#181d2c"
+                                color: Theme.surfaceSoft
                                 border.width: 1
                                 border.color: Theme.rim
                                 Text {

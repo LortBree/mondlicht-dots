@@ -237,7 +237,7 @@ print(json.dumps(items))`
                     color: clrHov.hovered ? Theme.crit : Theme.glassBg
                     border.width: 1
                     border.color: clrHov.hovered ? Theme.crit : Theme.rim
-                    Behavior on color { ColorAnimation { duration: 140 } }
+                    Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 140 } }
 
                     Text {
                         id: clrLbl
@@ -356,10 +356,10 @@ print(json.dumps(items))`
                         width: clipList.width
                         height: modelData.isImage ? 72 : 50
                         radius: 10
-                        color: isSel ? Theme.elevatedBg : (rowHov.hovered ? Theme.glassBg : "#5510131e")
+                        color: isSel ? Theme.elevatedBg : (rowHov.hovered ? Theme.glassBg : Theme.subtleBg)
                         border.width: 1
-                        border.color: isSel ? Theme.accent : (rowHov.hovered ? Theme.rim : "#14dce4f7")
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        border.color: isSel ? Theme.accent : Theme.rim
+                        Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 120 } }
 
                         HoverHandler { id: rowHov; cursorShape: Qt.PointingHandCursor }
 
@@ -411,7 +411,7 @@ print(json.dumps(items))`
                                 radius: 7
                                 Layout.alignment: Qt.AlignVCenter
                                 color: delHov.hovered ? Theme.crit : "transparent"
-                                Behavior on color { ColorAnimation { duration: 120 } }
+                                Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 120 } }
 
                                 Text {
                                     anchors.centerIn: parent

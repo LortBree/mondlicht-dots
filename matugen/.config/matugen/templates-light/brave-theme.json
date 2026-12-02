@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "version": "1.0",
+  "name": "Mondlicht (Sun Gaze)",
+  "description": "Dynamic Sun Gaze light theme synced with Mondlicht Matugen accents",
+  "theme": {
+    "colors": {
+      "frame": [239, 233, 222],
+      "frame_inactive": [230, 223, 210],
+      "frame_incognito": [224, 216, 204],
+      "frame_incognito_inactive": [214, 206, 194],
+      "toolbar": [251, 248, 243],
+      "tab_text": [29, 26, 22],
+      "tab_background_text": [109, 101, 89],
+      "tab_background_text_inactive": [138, 129, 115],
+      "bookmark_text": [29, 26, 22],
+      "toolbar_button_icon": [{{ colors.primary.default.red }}, {{ colors.primary.default.green }}, {{ colors.primary.default.blue }}],
+      "omnibox_background": [239, 233, 222],
+      "omnibox_text": [29, 26, 22],
+      "ntp_background": [246, 242, 234],
+      "ntp_text": [29, 26, 22],
+      "ntp_link": [{{ colors.primary.default.red }}, {{ colors.primary.default.green }}, {{ colors.primary.default.blue }}],
+      "button_background": [236, 229, 216]
+    },
+    "tints": {
+      "buttons": [-1, -1, 0.25]
+    }
+  }
+}

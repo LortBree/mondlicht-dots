@@ -95,13 +95,13 @@ fi
 # 2. Stow only theme packages (never touch quickshell, hypr, systemd, zsh, starship, scripts, boot)
 THEME_PACKAGES=(gtk qt matugen spotify kitty fuzzel btop fastfetch)
 MANAGED_PATHS=(
-    ".config/gtk-3.0/settings.ini"
     ".config/gtk-3.0/gtk.css"
-    ".config/gtk-4.0/settings.ini"
     ".config/gtk-4.0/gtk.css"
     ".local/share/kxmlgui5/dolphin/dolphinui.rc"
     ".config/matugen/config.toml"
+    ".config/matugen/config-light.toml"
     ".config/matugen/templates"
+    ".config/matugen/templates-light"
     ".config/spotify-launcher.conf"
     ".config/spicetify/Themes/Mondlicht/color.ini"
     ".config/spicetify/Themes/Mondlicht/user.css"
@@ -164,8 +164,25 @@ stow -R -d "${DOTFILES_DIR}" -t "${HOME}" "${THEME_PACKAGES[@]}"
 
 # 3. Configure Qt6/Qt5 & Dolphin minimal Obsidian Luna chrome
 rm -rf "${HOME}/.config/Kvantum" "${HOME}/.config/qt6ct/colors"
-for f in "${HOME}/.config/kdeglobals" "${HOME}/.config/qt6ct/qt6ct.conf" "${HOME}/.config/qt5ct/qt5ct.conf"; do
+for f in \
+    "${HOME}/.config/kdeglobals" \
+    "${HOME}/.config/qt6ct/qt6ct.conf" \
+    "${HOME}/.config/qt5ct/qt5ct.conf" \
+    "${HOME}/.config/gtk-3.0/settings.ini" \
+    "${HOME}/.config/gtk-4.0/settings.ini"; do
     [[ -L "${f}" ]] && rm -f "${f}"
+done
+
+for ver in gtk-3.0 gtk-4.0; do
+    cat > "${HOME}/.config/${ver}/settings.ini" <<'EOF'
+[Settings]
+gtk-theme-name=adw-gtk3-dark
+gtk-icon-theme-name=Papirus-Dark
+gtk-cursor-theme-name=capitaine-cursors
+gtk-cursor-theme-size=24
+gtk-font-name=Geist 10
+gtk-application-prefer-dark-theme=1
+EOF
 done
 
 cat <<EOF > "${HOME}/.config/qt6ct/qt6ct.conf"

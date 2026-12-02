@@ -1,0 +1,50 @@
+[config]
+# Matugen v4.2 non-interactive config for Mondlicht Sun Gaze (light) dynamic accents
+source_color_index = 0
+mode = "light"
+type = "scheme-tonal-spot"
+contrast = 0.50
+
+[templates.hyprland]
+input_path = "~/.config/matugen/templates-light/hyprland-colors.lua"
+output_path = "~/.config/hypr/colors.lua"
+
+[templates.hyprlock]
+input_path = "~/.config/matugen/templates-light/hyprlock-colors.conf"
+output_path = "~/.config/hypr/hyprlock-colors.conf"
+
+[templates.fuzzel]
+input_path = "~/.config/matugen/templates-light/fuzzel-colors.ini"
+output_path = "~/.config/fuzzel/colors.ini"
+
+[templates.kitty]
+input_path = "~/.config/matugen/templates-light/kitty-colors.conf"
+output_path = "~/.config/kitty/colors.conf"
+
+[templates.gtk3]
+input_path = "~/.config/matugen/templates-light/gtk-colors.css"
+output_path = "~/.config/gtk-3.0/colors.css"
+
+[templates.gtk4]
+input_path = "~/.config/matugen/templates-light/gtk-colors.css"
+output_path = "~/.config/gtk-4.0/colors.css"
+
+[templates.quickshell]
+input_path = "~/.config/matugen/templates-light/quickshell-colors.json"
+output_path = "~/.config/quickshell/mondlicht/colors.json"
+
+[templates.brave]
+input_path = "~/.config/matugen/templates-light/brave-theme.json"
+output_path = "~/.config/brave-mondlicht-theme/manifest.json"
+
+[templates.kde_colors]
+input_path = "~/.config/matugen/templates-light/kde-colors.colors"
+output_path = "~/.local/share/color-schemes/Mondlicht.colors"
+
+[templates.kdeglobals]
+input_path = "~/.config/matugen/templates-light/kdeglobals"
+output_path = "~/.config/kdeglobals"
+
+[templates.qt5ct]
+input_path = "~/.config/matugen/templates-light/qt-colors.conf"
+output_path = "~/.config/qt5ct/colors/Mondlicht.conf"

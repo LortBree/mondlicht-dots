@@ -29,7 +29,11 @@ MANAGED_PATHS=(
     ".config/autostart/polkit-kde-authentication-agent-1.desktop"
     ".config/autostart/print-applet.desktop"
     ".config/quickshell/mondlicht/Theme.qml"
+    ".config/quickshell/mondlicht/ShellConfig.qml"
+    ".config/quickshell/mondlicht/SystemBackend.qml"
     ".config/quickshell/mondlicht/shell.qml"
+    ".config/quickshell/mondlicht/LunarEclipseOrb.qml"
+    ".config/quickshell/mondlicht/DesktopIcons.qml"
     ".config/quickshell/mondlicht/TopCapsule.qml"
     ".config/quickshell/mondlicht/ClockPopover.qml"
     ".config/quickshell/mondlicht/LeftWorkspaces.qml"
@@ -45,6 +49,25 @@ MANAGED_PATHS=(
     ".config/quickshell/mondlicht/OsdPill.qml"
     ".config/quickshell/mondlicht/SettingsWindow.qml"
     ".config/quickshell/mondlicht/ClipboardPopover.qml"
+    ".config/quickshell/mondlicht/apps/MondlichtStudio.qml"
+    ".config/quickshell/mondlicht/apps/MondlichtPulse.qml"
+    ".config/quickshell/mondlicht/apps/MondlichtCapture.qml"
+    ".config/quickshell/mondlicht/settings/ActionButton.qml"
+    ".config/quickshell/mondlicht/settings/InfoRow.qml"
+    ".config/quickshell/mondlicht/settings/PageApps.qml"
+    ".config/quickshell/mondlicht/settings/PageDevices.qml"
+    ".config/quickshell/mondlicht/settings/PageNetwork.qml"
+    ".config/quickshell/mondlicht/settings/PagePersonalization.qml"
+    ".config/quickshell/mondlicht/settings/PagePrivacy.qml"
+    ".config/quickshell/mondlicht/settings/PageSystem.qml"
+    ".config/quickshell/mondlicht/settings/PageTimeLang.qml"
+    ".config/quickshell/mondlicht/settings/PillSelector.qml"
+    ".config/quickshell/mondlicht/settings/SectionCard.qml"
+    ".config/quickshell/mondlicht/settings/SettingExpander.qml"
+    ".config/quickshell/mondlicht/settings/SliderRow.qml"
+    ".config/quickshell/mondlicht/settings/StatusBanner.qml"
+    ".config/quickshell/mondlicht/settings/TextFieldRow.qml"
+    ".config/quickshell/mondlicht/settings/ToggleRow.qml"
     ".config/systemd/user/mondlicht-quickshell.service"
     ".config/systemd/user/mondlicht-cliphist-text.service"
     ".config/systemd/user/mondlicht-cliphist-image.service"
@@ -59,27 +82,38 @@ MANAGED_PATHS=(
     ".config/spotify-player/theme.toml"
     ".config/fuzzel/fuzzel.ini"
     ".config/matugen/config.toml"
+    ".config/matugen/config-light.toml"
     ".config/matugen/templates"
+    ".config/matugen/templates-light"
     ".config/kitty/kitty.conf"
     ".config/fastfetch/config.jsonc"
     ".config/starship.toml"
-    ".config/gtk-3.0/settings.ini"
     ".config/gtk-3.0/gtk.css"
-    ".config/gtk-4.0/settings.ini"
     ".config/gtk-4.0/gtk.css"
     ".local/share/kxmlgui5/dolphin/dolphinui.rc"
     ".config/btop/btop.conf"
     ".config/btop/themes/mondlicht.theme"
     ".zshrc"
     ".local/bin/set-wall"
+    ".local/bin/set-theme"
     ".local/bin/clip-pick"
     ".local/bin/screenshot"
     ".local/bin/night-light"
     ".local/bin/power-menu"
     ".local/bin/screen-record"
     ".local/bin/mondlicht-settings"
+    ".local/bin/mondlicht-studio"
+    ".local/bin/mondlicht-pulse"
+    ".local/bin/mondlicht-capture"
     ".local/share/applications/mondlicht-settings.desktop"
+    ".local/share/applications/mondlicht-studio.desktop"
+    ".local/share/applications/mondlicht-pulse.desktop"
+    ".local/share/applications/mondlicht-capture.desktop"
+    ".local/share/icons/hicolor/scalable/apps/mondlicht.svg"
     ".local/share/icons/hicolor/scalable/apps/mondlicht-settings.svg"
+    ".local/share/icons/hicolor/scalable/apps/mondlicht-studio.svg"
+    ".local/share/icons/hicolor/scalable/apps/mondlicht-pulse.svg"
+    ".local/share/icons/hicolor/scalable/apps/mondlicht-capture.svg"
 )
 
 BACKUP_DIR="${HOME}/.mondlicht-backup-$(date +%Y%m%d-%H%M%S)"
@@ -113,6 +147,8 @@ mkdir -p \
     "${HOME}/.config/hypr" \
     "${HOME}/.config/autostart" \
     "${HOME}/.config/quickshell/mondlicht" \
+    "${HOME}/.config/quickshell/mondlicht/apps" \
+    "${HOME}/.config/quickshell/mondlicht/settings" \
     "${HOME}/.config/systemd/user" \
     "${HOME}/.config/spicetify/Themes/Mondlicht" \
     "${HOME}/.config/spotify-player" \
@@ -138,12 +174,19 @@ mkdir -p \
     "${HOME}/Videos/Recordings"
 
 touch "${HOME}/.local/share/mondlicht/notes.md"
+[[ -f "${HOME}/.local/share/mondlicht/tasks.json" ]] || printf '[]\n' > "${HOME}/.local/share/mondlicht/tasks.json"
+[[ -f "${HOME}/.local/share/mondlicht/shell-config.json" ]] || printf '{}\n' > "${HOME}/.local/share/mondlicht/shell-config.json"
 
 stow -R -d "${DOTFILES_DIR}" -t "${HOME}" "${PACKAGES[@]}"
 
-# Clean legacy Kvantum artifacts and replace symlinked Qt/KDE configs with generated user files
+# Clean legacy Kvantum artifacts and replace symlinked Qt/KDE/GTK settings with generated user files
 rm -rf "${HOME}/.config/Kvantum" "${HOME}/.config/qt6ct/colors"
-for f in "${HOME}/.config/kdeglobals" "${HOME}/.config/qt6ct/qt6ct.conf" "${HOME}/.config/qt5ct/qt5ct.conf"; do
+for f in \
+    "${HOME}/.config/kdeglobals" \
+    "${HOME}/.config/qt6ct/qt6ct.conf" \
+    "${HOME}/.config/qt5ct/qt5ct.conf" \
+    "${HOME}/.config/gtk-3.0/settings.ini" \
+    "${HOME}/.config/gtk-4.0/settings.ini"; do
     [[ -L "${f}" ]] && rm -f "${f}"
 done
 
@@ -227,8 +270,49 @@ generate_wallpapers() {
             -attenuate 0.16 +noise Gaussian \
             -depth 8 "${wdir}/mondlicht-horizon.png"
     fi
+
+    if [[ ! -f "${wdir}/sun-gaze-dawn.png" ]]; then
+        magick -size 540x360 gradient:"#f9f4ea-#ede2cf" \
+            -fill "rgba(218,142,62,0.32)" -draw "circle 270,170 270,262" \
+            -blur 0x38 \
+            -fill "rgba(244,196,118,0.42)" -draw "circle 270,170 270,224" \
+            -blur 0x14 \
+            -resize 2160x1440! \
+            -fill "rgba(184,108,40,0.85)" -draw "circle 1080,680 1080,842" \
+            -blur 0x5 \
+            -fill "#f8f3e8" -draw "circle 1094,690 1094,840" \
+            -attenuate 0.06 +noise Gaussian -clamp \
+            -depth 8 "${wdir}/sun-gaze-dawn.png"
+    fi
+
+    if [[ ! -f "${wdir}/sun-gaze-horizon.png" ]]; then
+        magick -size 540x360 gradient:"#f9f4ea-#ede2cf" \
+            -fill "rgba(214,146,72,0.26)" -draw "ellipse 270,242 230,32 0,360" \
+            -blur 0x22 \
+            -resize 2160x1440! \
+            -fill "rgba(196,112,44,0.45)" -draw "circle 1540,420 1540,510" \
+            -blur 0x18 \
+            -fill "rgba(168,90,32,0.82)" -draw "circle 1540,420 1540,485" \
+            -blur 0x2 \
+            -attenuate 0.06 +noise Gaussian -clamp \
+            -depth 8 "${wdir}/sun-gaze-horizon.png"
+    fi
 }
 generate_wallpapers
+
+for ver in gtk-3.0 gtk-4.0; do
+    if [[ ! -f "${HOME}/.config/${ver}/settings.ini" ]]; then
+        cat > "${HOME}/.config/${ver}/settings.ini" <<'EOF'
+[Settings]
+gtk-theme-name=adw-gtk3-dark
+gtk-icon-theme-name=Papirus-Dark
+gtk-cursor-theme-name=capitaine-cursors
+gtk-cursor-theme-size=24
+gtk-font-name=Geist 10
+gtk-application-prefer-dark-theme=1
+EOF
+    fi
+done
 
 if command -v gsettings >/dev/null 2>&1; then
     gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' || true

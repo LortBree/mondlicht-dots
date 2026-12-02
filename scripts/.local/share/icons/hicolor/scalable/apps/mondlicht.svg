@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#111626"/>
+      <stop offset="100%" stop-color="#06080E"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0.12" y1="0.10" x2="0.88" y2="0.92">
+      <stop offset="0%" stop-color="#F1F5FF"/>
+      <stop offset="48%" stop-color="#9BB5FF"/>
+      <stop offset="100%" stop-color="#5D75CE"/>
+    </linearGradient>
+    <linearGradient id="spearTop" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#A8BFFF"/>
+      <stop offset="45%" stop-color="#E4ECFF"/>
+      <stop offset="100%" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <linearGradient id="spearBot" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#5B73CC"/>
+      <stop offset="60%" stop-color="#8DA8F8"/>
+      <stop offset="100%" stop-color="#C8D7FF"/>
+    </linearGradient>
+    <radialGradient id="aura" cx="48%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#9CB5FF" stop-opacity="0.22"/>
+      <stop offset="72%" stop-color="#758FE8" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#758FE8" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="eclipseMask">
+      <rect width="64" height="64" fill="black"/>
+      <circle cx="31.2" cy="32.8" r="20.2" fill="white"/>
+      <circle cx="33.8" cy="30.8" r="12.9" fill="black"/>
+      <path d="M 5.4,45.6 Q 29.8,28.1 58.6,19.2 Q 33.9,35.4 5.4,45.6 Z"
+            fill="black" stroke="black" stroke-width="4.4" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+
+  <!-- Precision obsidian glass tile -->
+  <rect x="3" y="3" width="58" height="58" rx="15" fill="url(#bgGrad)" stroke="#DCE4F7" stroke-opacity="0.16" stroke-width="1.3"/>
+  <circle cx="32" cy="32" r="24" fill="url(#aura)"/>
+
+  <!-- Crescent-weighted eclipse ring pierced cleanly by diagonal spear -->
+  <g mask="url(#eclipseMask)">
+    <rect width="64" height="64" fill="url(#ringGrad)"/>
+    <path d="M 12.8,24.2 A 20.2,20.2 0 0 1 39.5,14.4"
+          fill="none" stroke="#FFFFFF" stroke-opacity="0.58" stroke-width="1.2" stroke-linecap="round"/>
+  </g>
+
+  <!-- Two-facet geometric celestial spear along -26 deg centerline -->
+  <path d="M 6.0,45.2 Q 29.9,28.1 58.0,19.6 L 6.0,45.2 Z" fill="url(#spearTop)"/>
+  <path d="M 6.0,45.2 L 58.0,19.6 Q 33.7,35.6 6.0,45.2 Z" fill="url(#spearBot)"/>
+</svg>

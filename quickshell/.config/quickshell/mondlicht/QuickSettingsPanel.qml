@@ -2,23 +2,16 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
-import Quickshell.Io
-import Quickshell.Bluetooth
-import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
+import Quickshell.Services.Mpris
 
 PanelWindow {
     id: win
     required property var shell
     screen: win.shell.targetScreen
+    required property var backend
 
-    // Fullscreen transparent click-outside catcher (no X close button)
-    anchors {
-        top: true
-        bottom: true
-        left: true
-        right: true
-    }
+    anchors { top: true; bottom: true; left: true; right: true }
 
     visible: win.shell.quickSettingsOpen || card.opacity > 0.01
     color: "transparent"
@@ -27,264 +20,35 @@ PanelWindow {
     WlrLayershell.namespace: "obsidian-popover"
     WlrLayershell.keyboardFocus: win.shell.quickSettingsOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    property string page: "main" // "main" | "wifi" | "bluetooth" | "audio"
-
-    property bool wifiOn: true
-    property string wifiSsid: "Wi-Fi"
-    property int brightPct: 80
-
-    property var wifiNetworks: []
-    property bool wifiScanning: false
-    property string wifiBusySsid: ""
+    property string page: "main" // "main" | "wifi" | "bluetooth" | "audio" | "nightlight" | "display"
     property string wifiSelectedSsid: ""
-    property string wifiStatusMsg: ""
-    property bool wifiStatusError: false
     property bool wifiShowPass: false
-
-    readonly property var btAdapter: Bluetooth.defaultAdapter
-    readonly property bool btOn: btAdapter ? btAdapter.enabled : false
-    readonly property string btSubtitle: {
-        if (!btOn) return "Off";
-        const devs = btDevicesList();
-        for (let i = 0; i < devs.length; i++) {
-            if (devs[i].connected) return devs[i].name || devs[i].deviceName || "Connected";
-        }
-        return "On";
-    }
-
-    PwObjectTracker {
-        objects: Pipewire.nodes.values
-    }
-    readonly property var sink: Pipewire.defaultAudioSink
-    readonly property bool audioMuted: sink && sink.audio ? sink.audio.muted : false
-    readonly property int audioPct: sink && sink.audio ? Math.round(sink.audio.volume * 100) : 0
-    readonly property string audioLabel: sink ? (sink.description || sink.nickname || sink.name || "Speaker") : "No output"
-    readonly property int batPct: UPower.displayDevice && UPower.displayDevice.ready ? Math.round(UPower.displayDevice.percentage * 100) : -1
-    readonly property bool batCharging: UPower.displayDevice && UPower.displayDevice.state === UPowerDeviceState.Charging
-
-    function fmtDuration(secs) {
-        if (!secs || secs <= 60) return "";
-        const h = Math.floor(secs / 3600);
-        const m = Math.round((secs % 3600) / 60);
-        return h > 0 ? (h + "h " + m + "m") : (m + "m");
-    }
-
-    function fmtBatFooter() {
-        if (win.batPct < 0) return "";
-        const dev = UPower.displayDevice;
-        const secs = win.batCharging ? (dev ? dev.timeToFull : 0) : (dev ? dev.timeToEmpty : 0);
-        const dur = fmtDuration(secs);
-        const rate = dev && dev.changeRate ? Math.abs(dev.changeRate) : 0;
-        let out = (win.batCharging ? "󰂄 " : "󰁹 ") + win.batPct + "%";
-        if (dur) out += " · " + dur;
-        else if (win.batCharging) out += " · Charging";
-        if (rate >= 0.5) out += " · " + rate.toFixed(1) + "W";
-        return out;
-    }
-
-    function splitTerse(line) {
-        return line.replace(/\\:/g, "\u0001").split(":").map(s => s.replace(/\u0001/g, ":"));
-    }
-
-    function audioSinks() {
-        const list = Pipewire.nodes.values;
-        const out = [];
-        for (let i = 0; i < list.length; i++) {
-            const n = list[i];
-            if (n && n.ready && n.audio && n.isSink && !n.isStream) out.push(n);
-        }
-        return out;
-    }
-
-    function sinkIconFor(node) {
-        const tag = (((node && node.name) || "") + " " + ((node && node.description) || "")).toLowerCase();
-        if (tag.includes("bluez")) return "󰂯";
-        if (tag.includes("headphone") || tag.includes("headset")) return "󰋋";
-        if (tag.includes("hdmi") || tag.includes("displayport")) return "󰡁";
-        return "󰕾";
-    }
-
-    function btDevicesList() {
-        if (!btAdapter) return [];
-        const raw = btAdapter.devices.values.slice();
-        const filtered = raw.filter(d => d && (d.paired || (d.name && d.name.length > 0) || (d.deviceName && d.deviceName.length > 0)));
-        filtered.sort((a, b) => {
-            if (a.connected !== b.connected) return a.connected ? -1 : 1;
-            if (a.paired !== b.paired) return a.paired ? -1 : 1;
-            return (a.name || a.deviceName || "").localeCompare(b.name || b.deviceName || "");
-        });
-        return filtered;
-    }
-
-    function btIconFor(dev) {
-        const ic = ((dev && dev.icon) || "").toLowerCase();
-        if (ic.includes("headset") || ic.includes("headphone")) return "󰋋";
-        if (ic.includes("audio")) return "󰓃";
-        if (ic.includes("mouse")) return "󰍽";
-        if (ic.includes("keyboard")) return "󰌌";
-        if (ic.includes("phone")) return "󰏲";
-        return "󰂯";
-    }
-
-    function wifiSignalIcon(sig) {
-        if (sig >= 75) return "󰤨";
-        if (sig >= 50) return "󰤥";
-        if (sig >= 25) return "󰤢";
-        return "󰤟";
-    }
+    property string footerHint: ""
 
     function openPage(target) {
-        win.wifiStatusMsg = "";
-        win.wifiStatusError = false;
         win.wifiSelectedSsid = "";
+        win.wifiShowPass = false;
         win.page = target;
         if (target === "wifi") {
-            wifiListProc.running = true;
-            if (win.wifiOn && !wifiRescanProc.running) {
-                win.wifiScanning = true;
-                wifiRescanProc.running = true;
-            }
-        }
-    }
-
-    function runWifiAction(ssid, argv, label) {
-        if (wifiActionProc.running) return;
-        win.wifiBusySsid = ssid;
-        win.wifiStatusMsg = label;
-        win.wifiStatusError = false;
-        wifiActionProc.lastActionLabel = label;
-        wifiActionProc.exec(argv);
-    }
-
-    Process {
-        id: refreshProc
-        command: [
-            "sh", "-c",
-            "printf '%s|%s|%s|%s|%s\n' " +
-            "\"$(nmcli radio wifi 2>/dev/null || echo enabled)\" " +
-            "\"$(nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | awk -F: '$1==\"yes\"{print $2; exit}')\" " +
-            "\"$(brightnessctl -m 2>/dev/null | awk -F, '{gsub(/%/,\"\",$4); print $4}')\" " +
-            "\"$(pgrep -x hypridle >/dev/null 2>&1 && echo 1 || echo 0)\" " +
-            "\"$(pgrep -x wf-recorder >/dev/null 2>&1 && echo 1 || echo 0)\""
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const p = text.trim().split("|");
-                win.wifiOn = (p[0] === "enabled");
-                win.wifiSsid = p[1] ? p[1] : (win.wifiOn ? "Disconnected" : "Off");
-                const b = parseInt(p[2], 10);
-                if (!isNaN(b)) win.brightPct = b;
-                if (p.length >= 5) {
-                    win.shell.keepAwakeOn = (p[3] === "0");
-                    win.shell.recordingOn = (p[4] === "1");
-                }
-            }
-        }
-    }
-
-    Process {
-        id: wifiListProc
-        command: [
-            "sh", "-c",
-            "nmcli -t -f NAME,TYPE connection show 2>/dev/null; echo '---WIFI---'; nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list 2>/dev/null"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const halves = text.split("---WIFI---");
-                const savedMap = {};
-                if (halves[0]) {
-                    const cLines = halves[0].split("\n");
-                    for (let i = 0; i < cLines.length; i++) {
-                        const row = cLines[i].trim();
-                        if (!row) continue;
-                        const parts = win.splitTerse(row);
-                        if (parts.length >= 2 && parts[parts.length - 1] === "802-11-wireless") {
-                            savedMap[parts.slice(0, parts.length - 1).join(":")] = true;
-                        }
-                    }
-                }
-                const bySsid = {};
-                if (halves[1]) {
-                    const wLines = halves[1].split("\n");
-                    for (let i = 0; i < wLines.length; i++) {
-                        const row = wLines[i].trim();
-                        if (!row) continue;
-                        const parts = win.splitTerse(row);
-                        if (parts.length < 4) continue;
-                        const active = (parts[0] === "*");
-                        const sec = parts[parts.length - 1] || "";
-                        const sig = parseInt(parts[parts.length - 2], 10) || 0;
-                        const ssid = parts.slice(1, parts.length - 2).join(":");
-                        if (!ssid) continue;
-                        const prev = bySsid[ssid];
-                        if (!prev || active || (!prev.active && sig > prev.signal)) {
-                            bySsid[ssid] = {
-                                ssid: ssid,
-                                active: active,
-                                saved: !!savedMap[ssid],
-                                signal: sig,
-                                security: sec,
-                                secured: sec.length > 0 && sec !== "--"
-                            };
-                        }
-                    }
-                }
-                const nets = Object.keys(bySsid).map(k => bySsid[k]);
-                nets.sort((a, b) => {
-                    if (a.active !== b.active) return a.active ? -1 : 1;
-                    if (a.saved !== b.saved) return a.saved ? -1 : 1;
-                    return b.signal - a.signal;
-                });
-                win.wifiNetworks = nets;
-            }
-        }
-    }
-
-    Process {
-        id: wifiRescanProc
-        command: ["nmcli", "dev", "wifi", "rescan"]
-        onExited: function() {
-            win.wifiScanning = false;
-            wifiListProc.running = true;
-        }
-    }
-
-    Process {
-        id: wifiActionProc
-        property string lastActionLabel: ""
-        property string errOut: ""
-        stderr: StdioCollector {
-            onStreamFinished: wifiActionProc.errOut = text.trim()
-        }
-        onExited: function(exitCode) {
-            win.wifiBusySsid = "";
-            if (exitCode === 0) {
-                win.wifiStatusMsg = "";
-                win.wifiStatusError = false;
-                win.wifiSelectedSsid = "";
-                win.wifiShowPass = false;
-            } else {
-                const detail = wifiActionProc.errOut.split("\n")[0] || "Failed";
-                win.wifiStatusMsg = detail.replace(/^Error:\s*/i, "");
-                win.wifiStatusError = true;
-            }
-            wifiActionProc.errOut = "";
-            refreshProc.running = true;
-            wifiListProc.running = true;
+            win.backend.refreshAll();
+            win.backend.rescanWifi();
         }
     }
 
     Connections {
         target: win.shell
         function onQuickSettingsOpenChanged() {
+            win.backend.activePoll = win.shell.quickSettingsOpen || win.shell.settingsOpen;
             if (win.shell.quickSettingsOpen) {
-                refreshProc.running = true;
+                win.backend.refreshAll();
             } else {
                 win.page = "main";
                 win.wifiSelectedSsid = "";
-                win.wifiStatusMsg = "";
                 win.wifiShowPass = false;
-                if (win.btAdapter && win.btAdapter.discovering) win.btAdapter.discovering = false;
+                win.footerHint = "";
+                if (win.backend.btAdapter && win.backend.btAdapter.discovering) {
+                    win.backend.btAdapter.discovering = false;
+                }
             }
         }
     }
@@ -294,77 +58,211 @@ PanelWindow {
         onClicked: win.shell.quickSettingsOpen = false
     }
 
-    component VolumeSliderRow: RowLayout {
+    component SplitTile: Rectangle {
+        id: st
+        property string icon: ""
+        property string title: ""
+        property string subtitle: ""
+        property bool active: false
+        property bool showChevron: false
+        signal toggleClicked()
+        signal subClicked()
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 58
+        radius: 10
+        color: st.active ? Theme.accent : (tileHov.hovered ? Theme.elevatedBg : Theme.glassBg)
+        border.width: 1
+        border.color: st.active ? Theme.accent : Theme.rim
+        Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 130 } }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 8
+            Text {
+                text: st.icon
+                color: st.active ? Theme.accentFg : Theme.text
+                font.family: Theme.fontMono
+                font.pixelSize: 18
+                Layout.alignment: Qt.AlignVCenter
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 1
+                Text {
+                    text: st.title
+                    color: st.active ? Theme.accentFg : Theme.text
+                    font.family: Theme.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                Text {
+                    visible: st.subtitle.length > 0
+                    text: st.subtitle
+                    color: st.active ? Theme.accentFg : Theme.muted
+                    opacity: 0.85
+                    font.family: Theme.fontSans
+                    font.pixelSize: 10
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+            }
+            Rectangle {
+                visible: st.showChevron
+                width: 24; height: 34; radius: 7
+                color: chevHov.hovered ? Theme.subtleBg : "transparent"
+                Layout.alignment: Qt.AlignVCenter
+                Text {
+                    anchors.centerIn: parent
+                    text: "›"
+                    color: st.active ? Theme.accentFg : Theme.muted
+                    font.pixelSize: 16
+                }
+                HoverHandler { id: chevHov; cursorShape: Qt.PointingHandCursor }
+                MouseArea {
+                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                    onClicked: st.subClicked()
+                }
+            }
+        }
+
+        HoverHandler { id: tileHov }
+        MouseArea {
+            anchors.fill: parent
+            anchors.rightMargin: st.showChevron ? 34 : 0
+            cursorShape: Qt.PointingHandCursor
+            onClicked: st.toggleClicked()
+        }
+    }
+
+    component InlineSlider: RowLayout {
+        id: isRow
+        property string icon: ""
+        property string valueText: ""
+        property real minVal: 0
+        property real maxVal: 100
+        property real value: 50
+        property bool showArrow: false
+        signal iconClicked()
+        signal moved(real v)
+        signal arrowClicked()
+
+        Layout.fillWidth: true
         spacing: 10
-        property bool showOutputArrow: false
 
         Text {
-            text: win.audioMuted ? "󰖁" : "󰕾"
-            color: win.audioMuted ? Theme.muted : Theme.text
+            text: isRow.icon
+            color: Theme.text
             font.family: Theme.fontMono
             font.pixelSize: 17
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: Quickshell.execDetached(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"])
-            }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: isRow.iconClicked() }
         }
         Item {
             Layout.fillWidth: true
             height: 18
+            readonly property real ratio: Math.max(0, Math.min(1, (isRow.value - isRow.minVal) / Math.max(0.0001, isRow.maxVal - isRow.minVal)))
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width; height: 5; radius: 3
-                color: "#1c2233"
-                Rectangle {
-                    width: Math.max(6, parent.width * (Math.min(100, win.audioPct) / 100.0))
-                    height: parent.height; radius: 3
-                    color: win.audioMuted ? Theme.muted : Theme.accent
-                }
+                width: parent.width; height: 5; radius: 3; color: Theme.trackBg
+                Rectangle { width: Math.max(6, parent.width * parent.parent.ratio); height: parent.height; radius: 3; color: Theme.accent }
             }
             Rectangle {
-                x: Math.max(0, Math.min(parent.width - width, parent.width * (Math.min(100, win.audioPct) / 100.0) - width / 2))
+                x: Math.max(0, Math.min(parent.width - width, parent.width * parent.ratio - width / 2))
                 anchors.verticalCenter: parent.verticalCenter
-                width: 14; height: 14; radius: 7
-                color: Theme.text
-                border.width: 2; border.color: win.audioMuted ? Theme.muted : Theme.accent
+                width: 14; height: 14; radius: 7; color: Theme.text; border.width: 2; border.color: Theme.accent
             }
             MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                function applyVol(mx) {
-                    const pct = Math.max(0, Math.min(100, Math.round((mx / width) * 100)));
-                    Quickshell.execDetached(["wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", pct + "%"]);
+                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                function emitX(mx) {
+                    const r = Math.max(0, Math.min(1, mx / Math.max(1, width)));
+                    isRow.moved(isRow.minVal + r * (isRow.maxVal - isRow.minVal));
                 }
-                onPressed: function(m) { applyVol(m.x); }
-                onPositionChanged: function(m) { if (pressed) applyVol(m.x); }
+                onPressed: function(m) { emitX(m.x); }
+                onPositionChanged: function(m) { if (pressed) emitX(m.x); }
             }
         }
         Text {
-            text: win.audioPct + "%"
-            color: Theme.muted
-            font.family: Theme.fontSans
-            font.pixelSize: 11
-            Layout.preferredWidth: 32
-            horizontalAlignment: Text.AlignRight
+            text: isRow.valueText
+            color: Theme.muted; font.family: Theme.fontSans; font.pixelSize: 11
+            Layout.preferredWidth: 36; horizontalAlignment: Text.AlignRight
         }
         Rectangle {
-            visible: showOutputArrow
+            visible: isRow.showArrow
             width: 24; height: 22; radius: 6
-            color: audioOutHov.hovered ? Theme.elevatedBg : "transparent"
-            Text {
-                anchors.centerIn: parent
-                text: "›"
-                color: audioOutHov.hovered ? Theme.text : Theme.muted
-                font.pixelSize: 15
-            }
-            HoverHandler { id: audioOutHov; cursorShape: Qt.PointingHandCursor }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: win.openPage("audio")
-            }
+            color: arHov.hovered ? Theme.elevatedBg : "transparent"
+            Text { anchors.centerIn: parent; text: "›"; color: arHov.hovered ? Theme.text : Theme.muted; font.pixelSize: 15 }
+            HoverHandler { id: arHov; cursorShape: Qt.PointingHandCursor }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: isRow.arrowClicked() }
         }
+        Item { visible: !isRow.showArrow; width: 24; height: 1 }
+    }
+
+    component SubHeader: RowLayout {
+        id: sh
+        property string title: ""
+        property string actionIcon: ""
+        property bool actionActive: false
+        property string pillText: ""
+        property bool pillActive: false
+        signal backClicked()
+        signal actionClicked()
+        signal pillClicked()
+
+        Layout.fillWidth: true
+        spacing: 8
+
+        Rectangle {
+            width: 28; height: 28; radius: 8
+            color: bHov.hovered ? Theme.elevatedBg : Theme.glassBg
+            border.width: 1; border.color: Theme.rim
+            Text { anchors.centerIn: parent; text: "←"; color: Theme.text; font.pixelSize: 14 }
+            HoverHandler { id: bHov; cursorShape: Qt.PointingHandCursor }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sh.backClicked() }
+        }
+        Text {
+            text: sh.title
+            color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 13; font.weight: Font.DemiBold
+            Layout.fillWidth: true
+        }
+        Rectangle {
+            visible: sh.actionIcon.length > 0
+            width: 28; height: 28; radius: 8
+            color: sh.actionActive ? Theme.accent : (aHov.hovered ? Theme.elevatedBg : Theme.glassBg)
+            border.width: 1; border.color: sh.actionActive ? Theme.accent : Theme.rim
+            Text { anchors.centerIn: parent; text: sh.actionIcon; color: sh.actionActive ? Theme.accentFg : Theme.text; font.family: Theme.fontMono; font.pixelSize: 14 }
+            HoverHandler { id: aHov; cursorShape: Qt.PointingHandCursor }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sh.actionClicked() }
+        }
+        Rectangle {
+            visible: sh.pillText.length > 0
+            width: 44; height: 24; radius: 12
+            color: sh.pillActive ? Theme.accent : Theme.glassBg
+            border.width: 1; border.color: sh.pillActive ? Theme.accent : Theme.rim
+            Text { anchors.centerIn: parent; text: sh.pillText; color: sh.pillActive ? Theme.accentFg : Theme.muted; font.family: Theme.fontSans; font.pixelSize: 10; font.weight: Font.DemiBold }
+            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sh.pillClicked() }
+        }
+    }
+
+    component DeepLinkFooter: Rectangle {
+        id: dl
+        property string label: ""
+        signal triggered()
+        Layout.fillWidth: true
+        Layout.preferredHeight: 32
+        radius: 8
+        color: dlHov.hovered ? Theme.elevatedBg : Theme.glassBg
+        border.width: 1; border.color: dlHov.hovered ? Theme.accent : Theme.rim
+        RowLayout {
+            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+            Text { text: dl.label; color: Theme.accent; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold; Layout.fillWidth: true }
+            Text { text: "›"; color: Theme.accent; font.pixelSize: 14 }
+        }
+        HoverHandler { id: dlHov; cursorShape: Qt.PointingHandCursor }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: dl.triggered() }
     }
 
     Rectangle {
@@ -374,9 +272,9 @@ PanelWindow {
             verticalCenter: parent.verticalCenter
             rightMargin: 70
         }
-        width: 364
-        height: 504
-        radius: 14
+        width: 384
+        height: win.page === "main" ? Math.min(650, Math.max(468, mainCol.implicitHeight + 32)) : 520
+        radius: Math.min(18, Theme.radius + 3)
         color: Theme.voidBg
         border.width: 1
         border.color: Theme.rim
@@ -389,14 +287,8 @@ PanelWindow {
         Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
         Keys.onEscapePressed: {
-            if (win.page !== "main") {
-                win.page = "main";
-                win.wifiSelectedSsid = "";
-                win.wifiStatusMsg = "";
-                win.wifiShowPass = false;
-            } else {
-                win.shell.quickSettingsOpen = false;
-            }
+            if (win.page !== "main") win.openPage("main");
+            else win.shell.quickSettingsOpen = false;
         }
 
         MouseArea {
@@ -406,389 +298,248 @@ PanelWindow {
 
         Rectangle {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 1 }
-            height: 22
-            radius: 13
+            height: 22; radius: 13
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Theme.sheen }
                 GradientStop { position: 1.0; color: "transparent" }
             }
         }
 
-        // MAIN QUICK SETTINGS PAGE
+        // MAIN QUICK SETTINGS VIEW (Win11 24H2)
         ColumnLayout {
+            id: mainCol
             visible: win.page === "main"
-            anchors.fill: parent
-            anchors.margins: 16
-            spacing: 11
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
+            spacing: 10
 
-            Text {
-                text: "Quick Settings"
-                color: Theme.text
-                font.family: Theme.fontSans
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
+            // Top Compact Header with 1-Click Obsidian Luna / Sun Gaze Mode Pill
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Text {
+                    text: "Quick Settings"
+                    color: Theme.muted; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold
+                    Layout.fillWidth: true
+                }
+                Rectangle {
+                    radius: Math.max(6, Theme.radius - 4)
+                    color: qsThmHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft
+                    border.width: 1; border.color: qsThmHov.hovered ? Theme.accent : Theme.rim
+                    implicitWidth: qsThmRow.implicitWidth + 14
+                    implicitHeight: 24
+                    RowLayout {
+                        id: qsThmRow
+                        anchors.centerIn: parent; spacing: 5
+                        Text { text: Theme.isLight ? "󰖨" : "󰖔"; color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: 12 }
+                        Text { text: Theme.themeName; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 10; font.weight: Font.DemiBold }
+                    }
+                    HoverHandler { id: qsThmHov; cursorShape: Qt.PointingHandCursor }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: win.backend.switchTheme(Theme.isLight ? "dark" : "light")
+                    }
+                }
             }
 
-            // 2x3 Win11 Quick Tiles
+            // Dynamic MPRIS Media Player Card
+            Rectangle {
+                visible: !!win.backend.activePlayer
+                Layout.fillWidth: true
+                Layout.preferredHeight: 62
+                radius: 10
+                color: Theme.glassBg
+                border.width: 1; border.color: Theme.rim
+
+                RowLayout {
+                    anchors { fill: parent; margins: 10 }
+                    spacing: 10
+                    Rectangle {
+                        width: 42; height: 42; radius: 7; color: Theme.elevatedBg; clip: true
+                        Image {
+                            anchors.fill: parent
+                            fillMode: Image.PreserveAspectCrop
+                            source: (win.backend.activePlayer && win.backend.activePlayer.trackArtUrl) ? win.backend.activePlayer.trackArtUrl : ""
+                        }
+                        Text {
+                            visible: !(win.backend.activePlayer && win.backend.activePlayer.trackArtUrl)
+                            anchors.centerIn: parent; text: "󰝚"; color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: 18
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Text {
+                            text: (win.backend.activePlayer && win.backend.activePlayer.trackTitle) ? win.backend.activePlayer.trackTitle : "Media Playing"
+                            color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true
+                        }
+                        Text {
+                            text: (win.backend.activePlayer && win.backend.activePlayer.trackArtist) ? win.backend.activePlayer.trackArtist : ((win.backend.activePlayer && win.backend.activePlayer.identity) || "")
+                            color: Theme.muted; font.family: Theme.fontSans; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true
+                        }
+                    }
+                    RowLayout {
+                        spacing: 4
+                        Rectangle {
+                            width: 26; height: 26; radius: 7; color: prevHov.hovered ? Theme.elevatedBg : "transparent"
+                            Text { anchors.centerIn: parent; text: "󰒮"; color: Theme.text; font.family: Theme.fontMono; font.pixelSize: 14 }
+                            HoverHandler { id: prevHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (win.backend.activePlayer) win.backend.activePlayer.previous(); } }
+                        }
+                        Rectangle {
+                            width: 30; height: 30; radius: 8; color: Theme.accent
+                            Text {
+                                anchors.centerIn: parent
+                                text: (win.backend.activePlayer && win.backend.activePlayer.playbackState === MprisPlaybackState.Playing) ? "󰏤" : "󰐊"
+                                color: Theme.accentFg; font.family: Theme.fontMono; font.pixelSize: 15
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (win.backend.activePlayer) win.backend.activePlayer.togglePlaying(); } }
+                        }
+                        Rectangle {
+                            width: 26; height: 26; radius: 7; color: nextHov.hovered ? Theme.elevatedBg : "transparent"
+                            Text { anchors.centerIn: parent; text: "󰒭"; color: Theme.text; font.family: Theme.fontMono; font.pixelSize: 14 }
+                            HoverHandler { id: nextHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (win.backend.activePlayer) win.backend.activePlayer.next(); } }
+                        }
+                    }
+                }
+            }
+
+            // 2x4 Win11 Split Quick Tiles
             GridLayout {
                 Layout.fillWidth: true
                 columns: 2
                 rowSpacing: 8
                 columnSpacing: 8
 
-                // 1. Wi-Fi
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 60
-                    radius: 10
-                    color: win.wifiOn ? Theme.accent : Theme.glassBg
-                    border.width: 1
-                    border.color: win.wifiOn ? Theme.accent : Theme.rim
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 8
-                        Text {
-                            text: win.wifiOn ? "󰖩" : "󰖪"
-                            color: win.wifiOn ? Theme.accentFg : Theme.text
-                            font.family: Theme.fontMono
-                            font.pixelSize: 19
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-                            Text {
-                                text: "Wi-Fi"
-                                color: win.wifiOn ? Theme.accentFg : Theme.text
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: win.wifiSsid
-                                color: win.wifiOn ? Theme.accentFg : Theme.muted
-                                opacity: 0.82
-                                font.family: Theme.fontSans
-                                font.pixelSize: 10
-                                elide: Text.ElideRight
-                            }
-                        }
-                        Text {
-                            text: "›"
-                            color: win.wifiOn ? Theme.accentFg : Theme.muted
-                            font.pixelSize: 16
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -8
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: win.openPage("wifi")
-                            }
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.rightMargin: 28
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            win.wifiOn = !win.wifiOn;
-                            win.wifiSsid = win.wifiOn ? "Connecting..." : "Off";
-                            Quickshell.execDetached(["nmcli", "radio", "wifi", win.wifiOn ? "on" : "off"]);
-                            refreshDelay.restart();
-                        }
-                    }
+                SplitTile {
+                    icon: win.backend.wifiOn ? "󰖩" : "󰖪"
+                    title: "Wi-Fi"
+                    subtitle: win.backend.wifiSsid
+                    active: win.backend.wifiOn
+                    showChevron: true
+                    onToggleClicked: win.backend.setWifiEnabled(!win.backend.wifiOn)
+                    onSubClicked: win.openPage("wifi")
                 }
 
-                // 2. Bluetooth
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 60
-                    radius: 10
-                    color: win.btOn ? Theme.accent : Theme.glassBg
-                    border.width: 1
-                    border.color: win.btOn ? Theme.accent : Theme.rim
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 8
-                        Text {
-                            text: win.btOn ? "󰂯" : "󰂲"
-                            color: win.btOn ? Theme.accentFg : Theme.text
-                            font.family: Theme.fontMono
-                            font.pixelSize: 19
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 1
-                            Text {
-                                text: "Bluetooth"
-                                color: win.btOn ? Theme.accentFg : Theme.text
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: win.btSubtitle
-                                color: win.btOn ? Theme.accentFg : Theme.muted
-                                opacity: 0.82
-                                font.family: Theme.fontSans
-                                font.pixelSize: 10
-                                elide: Text.ElideRight
-                            }
-                        }
-                        Text {
-                            text: "›"
-                            color: win.btOn ? Theme.accentFg : Theme.muted
-                            font.pixelSize: 16
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -8
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: win.openPage("bluetooth")
-                            }
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.rightMargin: 28
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (win.btAdapter) win.btAdapter.enabled = !win.btAdapter.enabled;
-                        }
-                    }
+                SplitTile {
+                    icon: win.backend.btOn ? "󰂯" : "󰂲"
+                    title: "Bluetooth"
+                    subtitle: win.backend.btSubtitle
+                    active: win.backend.btOn
+                    showChevron: true
+                    onToggleClicked: { if (win.backend.btAdapter) win.backend.btAdapter.enabled = !win.backend.btAdapter.enabled; }
+                    onSubClicked: win.openPage("bluetooth")
                 }
 
-                // 3. Night Light
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 54
-                    radius: 10
-                    color: win.shell.nightLightOn ? Theme.accent : Theme.glassBg
-                    border.width: 1
-                    border.color: win.shell.nightLightOn ? Theme.accent : Theme.rim
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 8
-                        Text {
-                            text: win.shell.nightLightOn ? "󰖔" : "󰖨"
-                            color: win.shell.nightLightOn ? Theme.accentFg : Theme.text
-                            font.family: Theme.fontMono
-                            font.pixelSize: 18
-                        }
-                        ColumnLayout {
-                            spacing: 1
-                            Text {
-                                text: "Night Light"
-                                color: win.shell.nightLightOn ? Theme.accentFg : Theme.text
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                            }
-                            Text {
-                                text: win.shell.nightLightOn ? "4200K" : "Off"
-                                color: win.shell.nightLightOn ? Theme.accentFg : Theme.muted
-                                opacity: 0.82
-                                font.family: Theme.fontSans
-                                font.pixelSize: 10
-                            }
-                        }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/night-light"])
-                    }
+                SplitTile {
+                    icon: "󰀝"
+                    title: "Airplane Mode"
+                    subtitle: win.backend.airplaneOn ? "Radios off" : "Off"
+                    active: win.backend.airplaneOn
+                    onToggleClicked: win.backend.setAirplaneMode(!win.backend.airplaneOn)
                 }
 
-                // 4. Do Not Disturb
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 54
-                    radius: 10
-                    color: win.shell.dndOn ? Theme.accent : Theme.glassBg
-                    border.width: 1
-                    border.color: win.shell.dndOn ? Theme.accent : Theme.rim
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 8
-                        Text {
-                            text: win.shell.dndOn ? "󰂛" : "󰂜"
-                            color: win.shell.dndOn ? Theme.accentFg : Theme.text
-                            font.family: Theme.fontMono
-                            font.pixelSize: 18
-                        }
-                        ColumnLayout {
-                            spacing: 1
-                            Text {
-                                text: "Do Not Disturb"
-                                color: win.shell.dndOn ? Theme.accentFg : Theme.text
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                            }
-                            Text {
-                                text: win.shell.dndOn ? "Muted" : "Active"
-                                color: win.shell.dndOn ? Theme.accentFg : Theme.muted
-                                opacity: 0.82
-                                font.family: Theme.fontSans
-                                font.pixelSize: 10
-                            }
-                        }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: win.shell.dndOn = !win.shell.dndOn
-                    }
+                SplitTile {
+                    icon: win.shell.nightLightOn ? "󰖔" : "󰖨"
+                    title: "Night Light"
+                    subtitle: win.shell.nightLightOn ? (win.shell.nightLightTemp + "K") : "Off"
+                    active: win.shell.nightLightOn
+                    showChevron: true
+                    onToggleClicked: win.backend.toggleNightLight()
+                    onSubClicked: win.openPage("nightlight")
                 }
 
-                // 5. Screenshot
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 48
-                    radius: 10
-                    color: shotHover.hovered ? Theme.elevatedBg : Theme.glassBg
-                    border.width: 1
-                    border.color: Theme.rim
-                    RowLayout {
-                        anchors.fill: parent; anchors.margins: 10; spacing: 8
-                        Text { text: "󰹑"; color: Theme.text; font.family: Theme.fontMono; font.pixelSize: 18 }
-                        Text { text: "Screenshot"; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold }
-                    }
-                    HoverHandler { id: shotHover; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            win.shell.quickSettingsOpen = false;
-                            Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/screenshot", "region"]);
-                        }
-                    }
+                SplitTile {
+                    icon: win.shell.dndOn ? "󰂛" : "󰂜"
+                    title: "Do Not Disturb"
+                    subtitle: win.shell.dndOn ? "Muted" : "Active"
+                    active: win.shell.dndOn
+                    onToggleClicked: win.shell.dndOn = !win.shell.dndOn
                 }
 
-                // 6. Wallpaper
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 48
-                    radius: 10
-                    color: wallHover.hovered ? Theme.elevatedBg : Theme.glassBg
-                    border.width: 1
-                    border.color: Theme.rim
-                    RowLayout {
-                        anchors.fill: parent; anchors.margins: 10; spacing: 8
-                        Text { text: "󰸉"; color: Theme.secondary; font.family: Theme.fontMono; font.pixelSize: 18 }
-                        Text { text: "Wallpaper"; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold }
-                    }
-                    HoverHandler { id: wallHover; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: win.shell.openOnly("wallpaper", win.screen)
-                    }
+                SplitTile {
+                    icon: win.shell.keepAwakeOn ? "󰅶" : "󰛊"
+                    title: "Keep Awake"
+                    subtitle: win.shell.keepAwakeOn ? "On" : "Off"
+                    active: win.shell.keepAwakeOn
+                    onToggleClicked: win.backend.toggleKeepAwake()
                 }
 
-                // 7. Screen Record
+                SplitTile {
+                    icon: "󰍹"
+                    title: "Display Mode"
+                    subtitle: (win.backend.monitorsList || []).length > 1 ? win.backend.displayMode : "Single display"
+                    active: false
+                    showChevron: true
+                    onToggleClicked: win.openPage("display")
+                    onSubClicked: win.openPage("display")
+                }
+
+                // Dual Capture Split Action (Screenshot | Record)
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 48
+                    Layout.preferredHeight: 58
                     radius: 10
-                    color: win.shell.recordingOn ? Theme.crit : (recHover.hovered ? Theme.elevatedBg : Theme.glassBg)
+                    color: win.shell.recordingOn ? Theme.crit : Theme.glassBg
                     border.width: 1
                     border.color: win.shell.recordingOn ? Theme.crit : Theme.rim
-                    RowLayout {
-                        anchors.fill: parent; anchors.margins: 10; spacing: 8
-                        Text {
-                            text: win.shell.recordingOn ? "󰓛" : "󰻂"
-                            color: win.shell.recordingOn ? Theme.accentFg : Theme.crit
-                            font.family: Theme.fontMono
-                            font.pixelSize: 18
-                        }
-                        Text {
-                            text: win.shell.recordingOn ? "Stop REC" : "Record"
-                            color: win.shell.recordingOn ? Theme.accentFg : Theme.text
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-                    }
-                    HoverHandler { id: recHover; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            win.shell.quickSettingsOpen = false;
-                            Quickshell.execDetached([
-                                Quickshell.env("HOME") + "/.local/bin/screen-record",
-                                win.shell.recordingOn ? "stop" : "region"
-                            ]);
-                        }
-                    }
-                }
+                    clip: true
 
-                // 8. Keep Awake (Caffeine)
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 48
-                    radius: 10
-                    color: win.shell.keepAwakeOn ? Theme.accent : (awakeHover.hovered ? Theme.elevatedBg : Theme.glassBg)
-                    border.width: 1
-                    border.color: win.shell.keepAwakeOn ? Theme.accent : Theme.rim
                     RowLayout {
-                        anchors.fill: parent; anchors.margins: 10; spacing: 8
-                        Text {
-                            text: win.shell.keepAwakeOn ? "󰅶" : "󰛊"
-                            color: win.shell.keepAwakeOn ? Theme.accentFg : Theme.text
-                            font.family: Theme.fontMono
-                            font.pixelSize: 18
-                        }
-                        Text {
-                            text: win.shell.keepAwakeOn ? "Awake On" : "Keep Awake"
-                            color: win.shell.keepAwakeOn ? Theme.accentFg : Theme.text
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-                    }
-                    HoverHandler { id: awakeHover; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            win.shell.keepAwakeOn = !win.shell.keepAwakeOn;
-                            Quickshell.execDetached([
-                                "sh", "-c",
-                                win.shell.keepAwakeOn
-                                    ? "systemctl --user stop hypridle.service >/dev/null 2>&1 || pkill -x hypridle >/dev/null 2>&1 || true"
-                                    : "systemctl --user start hypridle.service >/dev/null 2>&1 || pgrep -x hypridle >/dev/null 2>&1 || setsid -f hypridle </dev/null >/dev/null 2>&1"
-                            ]);
+                        spacing: 0
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            color: (!win.shell.recordingOn && shotHov.hovered) ? Theme.elevatedBg : "transparent"
+                            Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 120 } }
+                            RowLayout {
+                                anchors.centerIn: parent; spacing: 6
+                                Text { text: "󰹑"; color: win.shell.recordingOn ? Theme.accentFg : Theme.text; font.family: Theme.fontMono; font.pixelSize: 16 }
+                                Text { text: "Shot"; color: win.shell.recordingOn ? Theme.accentFg : Theme.text; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold }
+                            }
+                            HoverHandler { id: shotHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    win.shell.quickSettingsOpen = false;
+                                    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/screenshot", "region"]);
+                                }
+                            }
+                        }
+                        Rectangle { width: 1; Layout.fillHeight: true; Layout.topMargin: 10; Layout.bottomMargin: 10; color: Theme.rim }
+                        Rectangle {
+                            Layout.fillWidth: true; Layout.fillHeight: true
+                            color: (!win.shell.recordingOn && recHov.hovered) ? Theme.dangerSoft : "transparent"
+                            Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 120 } }
+                            RowLayout {
+                                anchors.centerIn: parent; spacing: 6
+                                Text { text: win.shell.recordingOn ? "󰓛" : "󰻂"; color: win.shell.recordingOn ? Theme.accentFg : Theme.crit; font.family: Theme.fontMono; font.pixelSize: 16 }
+                                Text { text: win.shell.recordingOn ? "Stop" : "REC"; color: win.shell.recordingOn ? Theme.accentFg : (recHov.hovered ? Theme.crit : Theme.text); font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold }
+                            }
+                            HoverHandler { id: recHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    win.shell.quickSettingsOpen = false;
+                                    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/screen-record", win.shell.recordingOn ? "stop" : "region"]);
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Power Mode Segmented Selector (tuned-ppd via UPower PowerProfiles)
+            // Power Mode Selector
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 38
                 radius: 10
                 color: Theme.glassBg
-                border.width: 1
-                border.color: Theme.rim
+                border.width: 1; border.color: Theme.rim
 
                 RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 4
+                    anchors { fill: parent; margins: 4 }
                     spacing: 4
-
                     Repeater {
                         model: {
                             const items = [
@@ -803,550 +554,199 @@ PanelWindow {
                         Rectangle {
                             required property var modelData
                             readonly property bool active: PowerProfiles.profile === modelData.profile
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: 7
+                            Layout.fillWidth: true; Layout.fillHeight: true; radius: 7
                             color: active ? Theme.accent : (pwrModeHov.hovered ? Theme.elevatedBg : "transparent")
-                            Behavior on color { ColorAnimation { duration: 140 } }
-
                             RowLayout {
-                                anchors.centerIn: parent
-                                spacing: 5
-                                Text {
-                                    text: modelData.icon
-                                    color: active ? Theme.accentFg : Theme.muted
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 13
-                                }
-                                Text {
-                                    text: modelData.label
-                                    color: active ? Theme.accentFg : Theme.text
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 11
-                                    font.weight: active ? Font.DemiBold : Font.Medium
-                                }
+                                anchors.centerIn: parent; spacing: 5
+                                Text { text: modelData.icon; color: active ? Theme.accentFg : Theme.muted; font.family: Theme.fontMono; font.pixelSize: 13 }
+                                Text { text: modelData.label; color: active ? Theme.accentFg : Theme.text; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: active ? Font.DemiBold : Font.Medium }
                             }
                             HoverHandler { id: pwrModeHov; cursorShape: Qt.PointingHandCursor }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: PowerProfiles.profile = modelData.profile
-                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: PowerProfiles.profile = modelData.profile }
                         }
                     }
                 }
             }
 
-            // Sliders (Brightness + Volume with Sound Output chevron)
+            // Brightness (hidden if no backlight) + Volume & Sound Mixer Chevron
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 84
+                Layout.preferredHeight: win.backend.hasBacklight ? 82 : 46
                 radius: 10
                 color: Theme.glassBg
-                border.width: 1
-                border.color: Theme.rim
+                border.width: 1; border.color: Theme.rim
 
                 ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 12
+                    anchors { fill: parent; margins: 12 }
                     spacing: 10
 
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-                        Text { text: "󰃟"; color: Theme.text; font.family: Theme.fontMono; font.pixelSize: 17 }
-                        Item {
-                            Layout.fillWidth: true
-                            height: 18
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width; height: 5; radius: 3
-                                color: "#1c2233"
-                                Rectangle {
-                                    width: Math.max(6, parent.width * (win.brightPct / 100.0))
-                                    height: parent.height; radius: 3
-                                    color: Theme.accent
-                                }
-                            }
-                            Rectangle {
-                                x: Math.max(0, Math.min(parent.width - width, parent.width * (win.brightPct / 100.0) - width / 2))
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 14; height: 14; radius: 7
-                                color: Theme.text
-                                border.width: 2; border.color: Theme.accent
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                function applyX(mx) {
-                                    const pct = Math.max(5, Math.min(100, Math.round((mx / width) * 100)));
-                                    win.brightPct = pct;
-                                    Quickshell.execDetached(["brightnessctl", "set", pct + "%"]);
-                                }
-                                onPressed: function(m) { applyX(m.x); }
-                                onPositionChanged: function(m) { if (pressed) applyX(m.x); }
-                            }
-                        }
-                        Text {
-                            text: win.brightPct + "%"
-                            color: Theme.muted
-                            font.family: Theme.fontSans
-                            font.pixelSize: 11
-                            Layout.preferredWidth: 32
-                            horizontalAlignment: Text.AlignRight
-                        }
-                        Item { width: 24; height: 1 }
+                    InlineSlider {
+                        visible: win.backend.hasBacklight
+                        icon: "󰃟"
+                        minVal: 5; maxVal: 100
+                        value: win.backend.brightPct
+                        valueText: win.backend.brightPct + "%"
+                        onMoved: function(v) { win.backend.setBrightness(v); }
                     }
 
-                    VolumeSliderRow {
-                        Layout.fillWidth: true
-                        showOutputArrow: true
+                    InlineSlider {
+                        icon: win.backend.audioMuted ? "󰖁" : "󰕾"
+                        minVal: 0; maxVal: 100
+                        value: win.backend.audioPct
+                        valueText: win.backend.audioPct + "%"
+                        showArrow: true
+                        onIconClicked: win.backend.toggleNodeMute("@DEFAULT_AUDIO_SINK@")
+                        onMoved: function(v) { win.backend.setNodeVolume("@DEFAULT_AUDIO_SINK@", v); }
+                        onArrowClicked: win.openPage("audio")
                     }
                 }
             }
 
-            // Footer
+            // Footer Bar with clear hover hint
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 6
 
                 Text {
-                    visible: win.batPct >= 0
-                    text: win.fmtBatFooter()
-                    color: Theme.muted
-                    font.family: Theme.fontSans
-                    font.pixelSize: 11
+                    text: win.footerHint.length > 0 ? win.footerHint : (win.backend.batPct >= 0 ? win.backend.fmtBatFooter() : "Mondlicht")
+                    color: win.footerHint.length > 0 ? Theme.accent : Theme.muted
+                    font.family: Theme.fontSans; font.pixelSize: 11
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
-                Item { visible: win.batPct < 0; Layout.fillWidth: true }
 
-                Rectangle {
-                    width: 32; height: 30; radius: 8
-                    color: win.shell.ecoModeOn ? Theme.accent : (ecoHov.hovered ? Theme.elevatedBg : Theme.glassBg)
-                    border.width: 1; border.color: win.shell.ecoModeOn ? Theme.accent : Theme.rim
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰌪"
-                        color: win.shell.ecoModeOn ? Theme.accentFg : Theme.text
-                        font.family: Theme.fontMono
-                        font.pixelSize: 15
-                    }
-                    HoverHandler { id: ecoHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            win.shell.ecoModeOn = !win.shell.ecoModeOn;
-                            const v = win.shell.ecoModeOn ? "false" : "true";
-                            Quickshell.execDetached([
-                                "hyprctl", "eval",
-                                "hl.config({ decoration = { blur = { enabled = " + v + " }, shadow = { enabled = " + v + " }, glow = { enabled = " + v + " } } })"
-                            ]);
+                Repeater {
+                    model: [
+                        { id: "settings", icon: "",  hint: "All Settings", crit: false, img: true },
+                        { id: "power",    icon: "󰐥", hint: "Power Menu",   crit: true,  img: false }
+                    ]
+                    Rectangle {
+                        required property var modelData
+                        width: 32; height: 28; radius: 8
+                        color: fHov.hovered ? Theme.elevatedBg : Theme.glassBg
+                        border.width: 1; border.color: Theme.rim
+                        Text {
+                            visible: !modelData.img
+                            anchors.centerIn: parent
+                            text: modelData.icon
+                            color: modelData.crit ? Theme.crit : Theme.text
+                            font.family: Theme.fontMono; font.pixelSize: 14
                         }
-                    }
-                }
-
-                Rectangle {
-                    width: 32; height: 30; radius: 8
-                    color: cfgHov.hovered ? Theme.elevatedBg : Theme.glassBg
-                    border.width: 1; border.color: Theme.rim
-                    Image {
-                        anchors.centerIn: parent
-                        width: 18; height: 18
-                        sourceSize: Qt.size(36, 36)
-                        smooth: true
-                        source: "file://" + Quickshell.env("HOME") + "/.local/share/icons/hicolor/scalable/apps/mondlicht-settings.svg"
-                    }
-                    HoverHandler { id: cfgHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: win.shell.openSettings()
-                    }
-                }
-
-                Rectangle {
-                    width: 32; height: 30; radius: 8
-                    color: guideHov.hovered ? Theme.elevatedBg : Theme.glassBg
-                    border.width: 1; border.color: Theme.rim
-                    Text { anchors.centerIn: parent; text: "?"; color: Theme.accent; font.family: Theme.fontSans; font.pixelSize: 13; font.weight: Font.Bold }
-                    HoverHandler { id: guideHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: win.shell.openOnly("guide", win.screen)
-                    }
-                }
-
-                Rectangle {
-                    width: 32; height: 30; radius: 8
-                    color: lockHov.hovered ? Theme.elevatedBg : Theme.glassBg
-                    border.width: 1; border.color: Theme.rim
-                    Text { anchors.centerIn: parent; text: "󰌾"; color: Theme.text; font.family: Theme.fontMono; font.pixelSize: 15 }
-                    HoverHandler { id: lockHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: { win.shell.quickSettingsOpen = false; Quickshell.execDetached(["hyprlock"]); }
-                    }
-                }
-
-                Rectangle {
-                    width: 32; height: 30; radius: 8
-                    color: pwrHov.hovered ? Theme.elevatedBg : Theme.glassBg
-                    border.width: 1; border.color: Theme.rim
-                    Text { anchors.centerIn: parent; text: "󰐥"; color: Theme.crit; font.family: Theme.fontMono; font.pixelSize: 15 }
-                    HoverHandler { id: pwrHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: win.shell.openOnly("power", win.screen)
+                        Image {
+                            visible: modelData.img
+                            anchors.centerIn: parent
+                            width: 17; height: 17; sourceSize: Qt.size(34, 34); smooth: true
+                            source: "file://" + Quickshell.env("HOME") + "/.local/share/icons/hicolor/scalable/apps/mondlicht-settings.svg"
+                        }
+                        HoverHandler {
+                            id: fHov; cursorShape: Qt.PointingHandCursor
+                            onHoveredChanged: win.footerHint = hovered ? modelData.hint : (win.footerHint === modelData.hint ? "" : win.footerHint)
+                        }
+                        MouseArea {
+                            anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (modelData.id === "settings") win.shell.openSettingsTab("system", "");
+                                else if (modelData.id === "power") win.shell.openOnly("power");
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // WIFI SUB-PAGE
+        // SUB-PAGE 1: WI-FI
         ColumnLayout {
             visible: win.page === "wifi"
-            anchors.fill: parent
-            anchors.margins: 16
+            anchors { fill: parent; margins: 16 }
             spacing: 10
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Rectangle {
-                    width: 28; height: 28; radius: 8
-                    color: wBackHov.hovered ? Theme.elevatedBg : Theme.glassBg
-                    border.width: 1; border.color: Theme.rim
-                    Text { anchors.centerIn: parent; text: "←"; color: Theme.text; font.pixelSize: 14 }
-                    HoverHandler { id: wBackHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.openPage("main") }
-                }
-
-                Text {
-                    text: "Wi-Fi"
-                    color: Theme.text
-                    font.family: Theme.fontSans
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                    Layout.fillWidth: true
-                }
-
-                Rectangle {
-                    width: 28; height: 28; radius: 8
-                    color: win.wifiScanning ? Theme.accent : (wScanHov.hovered ? Theme.elevatedBg : Theme.glassBg)
-                    border.width: 1; border.color: win.wifiScanning ? Theme.accent : Theme.rim
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰑓"
-                        color: win.wifiScanning ? Theme.accentFg : Theme.text
-                        font.family: Theme.fontMono
-                        font.pixelSize: 15
-                    }
-                    HoverHandler { id: wScanHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (win.wifiOn && !wifiRescanProc.running) {
-                                win.wifiScanning = true;
-                                wifiRescanProc.running = true;
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: 44; height: 24; radius: 12
-                    color: win.wifiOn ? Theme.accent : Theme.glassBg
-                    border.width: 1; border.color: win.wifiOn ? Theme.accent : Theme.rim
-                    Text {
-                        anchors.centerIn: parent
-                        text: win.wifiOn ? "On" : "Off"
-                        color: win.wifiOn ? Theme.accentFg : Theme.muted
-                        font.family: Theme.fontSans
-                        font.pixelSize: 10
-                        font.weight: Font.DemiBold
-                    }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            win.wifiOn = !win.wifiOn;
-                            Quickshell.execDetached(["nmcli", "radio", "wifi", win.wifiOn ? "on" : "off"]);
-                            refreshDelay.restart();
-                        }
-                    }
-                }
+            SubHeader {
+                title: "Wi-Fi"
+                actionIcon: "󰑓"
+                actionActive: win.backend.wifiScanning
+                pillText: win.backend.wifiOn ? "On" : "Off"
+                pillActive: win.backend.wifiOn
+                onBackClicked: win.openPage("main")
+                onActionClicked: win.backend.rescanWifi()
+                onPillClicked: win.backend.setWifiEnabled(!win.backend.wifiOn)
             }
 
             Rectangle {
-                visible: win.wifiStatusMsg.length > 0
-                Layout.fillWidth: true
-                Layout.preferredHeight: 30
-                radius: 8
-                color: win.wifiStatusError ? "#33e07a8e" : Theme.glassBg
-                border.width: 1
-                border.color: win.wifiStatusError ? Theme.crit : Theme.rim
-                Text {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10; anchors.rightMargin: 10
-                    verticalAlignment: Text.AlignVCenter
-                    text: win.wifiStatusMsg
-                    color: win.wifiStatusError ? Theme.crit : Theme.text
-                    font.family: Theme.fontSans
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                }
-            }
-
-            Item {
-                visible: !win.wifiOn || win.wifiNetworks.length === 0
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Text {
-                    anchors.centerIn: parent
-                    text: !win.wifiOn ? "Wi-Fi is off" : (win.wifiScanning ? "Scanning networks..." : "No Wi-Fi networks found")
-                    color: Theme.muted
-                    font.family: Theme.fontSans
-                    font.pixelSize: 12
-                }
+                visible: win.backend.netStatusMsg.length > 0
+                Layout.fillWidth: true; Layout.preferredHeight: 28; radius: 8
+                color: win.backend.netStatusError ? Theme.dangerSoft : Theme.glassBg
+                border.width: 1; border.color: win.backend.netStatusError ? Theme.crit : Theme.rim
+                Text { anchors { fill: parent; leftMargin: 10; rightMargin: 10 } verticalAlignment: Text.AlignVCenter; text: win.backend.netStatusMsg; color: win.backend.netStatusError ? Theme.crit : Theme.text; font.family: Theme.fontSans; font.pixelSize: 11; elide: Text.ElideRight }
             }
 
             Flickable {
-                visible: win.wifiOn && win.wifiNetworks.length > 0
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                contentWidth: width
-                contentHeight: wifiCol.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-
+                Layout.fillWidth: true; Layout.fillHeight: true
+                clip: true; contentWidth: width; contentHeight: wifiCol.implicitHeight; boundsBehavior: Flickable.StopAtBounds
                 ColumnLayout {
                     id: wifiCol
                     width: parent.width
                     spacing: 6
-
+                    Text {
+                        visible: !win.backend.wifiOn || win.backend.wifiNetworks.length === 0
+                        text: !win.backend.wifiOn ? "Wi-Fi is turned off" : "No networks found"
+                        color: Theme.muted; font.family: Theme.fontSans; font.pixelSize: 12; Layout.alignment: Qt.AlignHCenter
+                    }
                     Repeater {
-                        model: win.wifiNetworks
+                        model: win.backend.wifiOn ? win.backend.wifiNetworks : []
                         Rectangle {
                             required property var modelData
                             readonly property bool expanded: win.wifiSelectedSsid === modelData.ssid
-                            readonly property bool busy: win.wifiBusySsid === modelData.ssid
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: netRowCol.implicitHeight + 16
-                            radius: 10
-                            color: modelData.active ? Theme.elevatedBg : (expanded ? Theme.elevatedBg : Theme.glassBg)
-                            border.width: 1
-                            border.color: modelData.active || expanded ? Theme.accent : Theme.rim
-
+                            Layout.fillWidth: true; implicitHeight: nCol.implicitHeight + 16; radius: 10
+                            color: (modelData.active || expanded) ? Theme.elevatedBg : Theme.glassBg
+                            border.width: 1; border.color: (modelData.active || expanded) ? Theme.accent : Theme.rim
                             ColumnLayout {
-                                id: netRowCol
+                                id: nCol
                                 anchors { fill: parent; margins: 8 }
-                                spacing: 8
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 8
-
-                                    Text {
-                                        text: win.wifiSignalIcon(modelData.signal)
-                                        color: modelData.active ? Theme.accent : Theme.text
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 16
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 1
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: modelData.ssid
-                                            color: Theme.text
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 12
-                                            font.weight: modelData.active ? Font.DemiBold : Font.Medium
-                                            elide: Text.ElideRight
+                                spacing: 6
+                                Item {
+                                    Layout.fillWidth: true; height: 38
+                                    RowLayout {
+                                        anchors.fill: parent; spacing: 8
+                                        Text { text: win.backend.wifiSignalIcon(modelData.signal); color: modelData.active ? Theme.accent : Theme.text; font.family: Theme.fontMono; font.pixelSize: 16 }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true; spacing: 1
+                                            Text { text: modelData.ssid; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: modelData.active ? Font.DemiBold : Font.Medium; elide: Text.ElideRight; Layout.fillWidth: true }
+                                            Text { text: modelData.active ? "Connected" : (modelData.saved ? "Saved" : (modelData.secured ? "Secured" : "Open")); color: modelData.active ? Theme.accent : Theme.muted; font.family: Theme.fontSans; font.pixelSize: 10 }
                                         }
-                                        Text {
-                                            text: busy ? "Working..." : (modelData.active ? "Connected" : (modelData.saved ? "Saved" : (modelData.secured ? "Secured" : "Open")))
-                                            color: modelData.active ? Theme.accent : Theme.muted
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 10
-                                        }
+                                        Text { visible: modelData.secured && !modelData.active; text: "󰌾"; color: Theme.muted; font.family: Theme.fontMono; font.pixelSize: 12 }
                                     }
-
-                                    Text {
-                                        visible: modelData.secured && !modelData.active
-                                        text: "󰌾"
-                                        color: Theme.muted
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 13
-                                    }
-
                                     MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
+                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            if (expanded) {
-                                                win.wifiSelectedSsid = "";
-                                                win.wifiShowPass = false;
-                                                return;
-                                            }
-                                            if (!modelData.active && !modelData.saved && !modelData.secured) {
-                                                win.runWifiAction(modelData.ssid, ["nmcli", "dev", "wifi", "connect", modelData.ssid], "Connecting to " + modelData.ssid + "...");
-                                            } else if (!modelData.active && modelData.saved) {
-                                                win.runWifiAction(modelData.ssid, ["nmcli", "connection", "up", modelData.ssid], "Connecting to " + modelData.ssid + "...");
-                                            } else {
-                                                win.wifiSelectedSsid = modelData.ssid;
-                                                win.wifiStatusMsg = "";
-                                                win.wifiShowPass = false;
-                                            }
+                                            if (expanded) win.wifiSelectedSsid = "";
+                                            else if (!modelData.active && (modelData.saved || !modelData.secured)) win.backend.connectWifi(modelData.ssid, "", false);
+                                            else win.wifiSelectedSsid = modelData.ssid;
                                         }
                                     }
                                 }
-
-                                // Inline action / password drawer
-                                ColumnLayout {
-                                    visible: expanded
-                                    Layout.fillWidth: true
-                                    spacing: 6
-
-                                    // Password input for new secured network
-                                    RowLayout {
-                                        visible: !modelData.active && !modelData.saved && modelData.secured
-                                        Layout.fillWidth: true
-                                        spacing: 6
-
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 34
-                                            radius: 8
-                                            color: Theme.voidBg
-                                            border.width: 1
-                                            border.color: wifiPassInput.activeFocus ? Theme.accent : Theme.rim
-
-                                            TextInput {
-                                                id: wifiPassInput
-                                                anchors.fill: parent
-                                                anchors.leftMargin: 10; anchors.rightMargin: 28
-                                                verticalAlignment: TextInput.AlignVCenter
-                                                echoMode: win.wifiShowPass ? TextInput.Normal : TextInput.Password
-                                                color: Theme.text
-                                                selectionColor: Theme.accent
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 12
-                                                clip: true
-                                                onVisibleChanged: {
-                                                    if (visible) {
-                                                        text = "";
-                                                        forceActiveFocus();
-                                                    }
-                                                }
-                                                Keys.onReturnPressed: {
-                                                    if (text.length > 0) {
-                                                        const p = text;
-                                                        text = "";
-                                                        win.runWifiAction(modelData.ssid, ["nmcli", "dev", "wifi", "connect", modelData.ssid, "password", p], "Connecting to " + modelData.ssid + "...");
-                                                    }
-                                                }
-                                                Text {
-                                                    anchors.fill: parent
-                                                    verticalAlignment: Text.AlignVCenter
-                                                    visible: wifiPassInput.text.length === 0
-                                                    text: "Network password"
-                                                    color: Theme.muted
-                                                    font.family: Theme.fontSans
-                                                    font.pixelSize: 11
-                                                }
-                                            }
-
-                                            Text {
-                                                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                                                text: win.wifiShowPass ? "󰈈" : "󰈉"
-                                                color: Theme.muted
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 14
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    anchors.margins: -4
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: win.wifiShowPass = !win.wifiShowPass
-                                                }
-                                            }
+                                RowLayout {
+                                    visible: expanded && !modelData.active && !modelData.saved && modelData.secured
+                                    Layout.fillWidth: true; spacing: 6
+                                    Rectangle {
+                                        Layout.fillWidth: true; Layout.preferredHeight: 32; radius: 8; color: Theme.voidBg; border.width: 1; border.color: wpIn.activeFocus ? Theme.accent : Theme.rim
+                                        TextInput {
+                                            id: wpIn
+                                            anchors { fill: parent; leftMargin: 8; rightMargin: 24 }
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            echoMode: win.wifiShowPass ? TextInput.Normal : TextInput.Password
+                                            color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 11; clip: true
+                                            Keys.onReturnPressed: { if (text.length > 0) { const p = text; text = ""; win.backend.connectWifi(modelData.ssid, p, false); win.wifiSelectedSsid = ""; } }
                                         }
-
-                                        Rectangle {
-                                            Layout.preferredWidth: 74
-                                            Layout.preferredHeight: 34
-                                            radius: 8
-                                            color: wifiPassInput.text.length > 0 ? Theme.accent : Theme.glassBg
-                                            border.width: 1; border.color: wifiPassInput.text.length > 0 ? Theme.accent : Theme.rim
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: "Connect"
-                                                color: wifiPassInput.text.length > 0 ? Theme.accentFg : Theme.muted
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 11
-                                                font.weight: Font.DemiBold
-                                            }
-                                            MouseArea {
-                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    if (wifiPassInput.text.length > 0) {
-                                                        const p = wifiPassInput.text;
-                                                        wifiPassInput.text = "";
-                                                        win.runWifiAction(modelData.ssid, ["nmcli", "dev", "wifi", "connect", modelData.ssid, "password", p], "Connecting to " + modelData.ssid + "...");
-                                                    }
-                                                }
-                                            }
+                                        Text {
+                                            anchors { right: parent.right; rightMargin: 7; verticalCenter: parent.verticalCenter }
+                                            text: win.wifiShowPass ? "󰈈" : "󰈉"; color: Theme.muted; font.family: Theme.fontMono; font.pixelSize: 13
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.wifiShowPass = !win.wifiShowPass }
                                         }
                                     }
-
-                                    // Disconnect / Forget buttons for active or saved networks
-                                    RowLayout {
-                                        visible: modelData.active || modelData.saved
-                                        Layout.fillWidth: true
-                                        spacing: 6
-
-                                        Rectangle {
-                                            visible: modelData.active
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: 30
-                                            radius: 8
-                                            color: Theme.glassBg
-                                            border.width: 1; border.color: Theme.rim
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: "Disconnect"
-                                                color: Theme.text
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 11
-                                                font.weight: Font.DemiBold
-                                            }
-                                            MouseArea {
-                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                onClicked: win.runWifiAction(modelData.ssid, ["nmcli", "connection", "down", modelData.ssid], "Disconnecting...")
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            visible: modelData.saved
-                                            Layout.preferredWidth: 84
-                                            Layout.preferredHeight: 30
-                                            radius: 8
-                                            color: Theme.glassBg
-                                            border.width: 1; border.color: Theme.rim
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: "Forget"
-                                                color: Theme.crit
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 11
-                                                font.weight: Font.Medium
-                                            }
-                                            MouseArea {
-                                                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                                onClicked: win.runWifiAction(modelData.ssid, ["nmcli", "connection", "delete", modelData.ssid], "Forgetting " + modelData.ssid + "...")
-                                            }
-                                        }
+                                    Rectangle {
+                                        Layout.preferredWidth: 64; Layout.preferredHeight: 32; radius: 8; color: Theme.accent
+                                        Text { anchors.centerIn: parent; text: "Join"; color: Theme.accentFg; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (wpIn.text.length > 0) { const p = wpIn.text; wpIn.text = ""; win.backend.connectWifi(modelData.ssid, p, false); win.wifiSelectedSsid = ""; } } }
                                     }
                                 }
                             }
@@ -1354,330 +754,267 @@ PanelWindow {
                     }
                 }
             }
+
+            DeepLinkFooter {
+                label: "More Wi-Fi, IPv4, DNS & VPN settings"
+                onTriggered: win.shell.openSettingsTab("network", "")
+            }
         }
 
-        // BLUETOOTH SUB-PAGE
+        // SUB-PAGE 2: BLUETOOTH
         ColumnLayout {
             visible: win.page === "bluetooth"
-            anchors.fill: parent
-            anchors.margins: 16
+            anchors { fill: parent; margins: 16 }
             spacing: 10
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Rectangle {
-                    width: 28; height: 28; radius: 8
-                    color: bBackHov.hovered ? Theme.elevatedBg : Theme.glassBg
-                    border.width: 1; border.color: Theme.rim
-                    Text { anchors.centerIn: parent; text: "←"; color: Theme.text; font.pixelSize: 14 }
-                    HoverHandler { id: bBackHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (win.btAdapter && win.btAdapter.discovering) win.btAdapter.discovering = false;
-                            win.openPage("main");
-                        }
-                    }
-                }
-
-                Text {
-                    text: "Bluetooth"
-                    color: Theme.text
-                    font.family: Theme.fontSans
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                    Layout.fillWidth: true
-                }
-
-                Rectangle {
-                    visible: win.btOn && !!win.btAdapter
-                    width: 28; height: 28; radius: 8
-                    color: (win.btAdapter && win.btAdapter.discovering) ? Theme.accent : (bScanHov.hovered ? Theme.elevatedBg : Theme.glassBg)
-                    border.width: 1; border.color: (win.btAdapter && win.btAdapter.discovering) ? Theme.accent : Theme.rim
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰑓"
-                        color: (win.btAdapter && win.btAdapter.discovering) ? Theme.accentFg : Theme.text
-                        font.family: Theme.fontMono
-                        font.pixelSize: 15
-                    }
-                    HoverHandler { id: bScanHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (win.btAdapter) win.btAdapter.discovering = !win.btAdapter.discovering;
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: 44; height: 24; radius: 12
-                    color: win.btOn ? Theme.accent : Theme.glassBg
-                    border.width: 1; border.color: win.btOn ? Theme.accent : Theme.rim
-                    Text {
-                        anchors.centerIn: parent
-                        text: win.btOn ? "On" : "Off"
-                        color: win.btOn ? Theme.accentFg : Theme.muted
-                        font.family: Theme.fontSans
-                        font.pixelSize: 10
-                        font.weight: Font.DemiBold
-                    }
-                    MouseArea {
-                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (win.btAdapter) win.btAdapter.enabled = !win.btAdapter.enabled;
-                        }
-                    }
-                }
+            SubHeader {
+                title: "Bluetooth"
+                actionIcon: win.backend.btOn ? "󰑓" : ""
+                actionActive: win.backend.btAdapter ? win.backend.btAdapter.discovering : false
+                pillText: win.backend.btOn ? "On" : "Off"
+                pillActive: win.backend.btOn
+                onBackClicked: win.openPage("main")
+                onActionClicked: { if (win.backend.btAdapter) win.backend.btAdapter.discovering = !win.backend.btAdapter.discovering; }
+                onPillClicked: { if (win.backend.btAdapter) win.backend.btAdapter.enabled = !win.backend.btAdapter.enabled; }
             }
 
-            Item {
-                visible: !win.btOn || win.btDevicesList().length === 0
+            // Compact Unnamed BLE filter pill
+            RowLayout {
+                visible: win.backend.btOn
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                spacing: 8
                 Text {
-                    anchors.centerIn: parent
-                    text: !win.btOn ? "Bluetooth is off" : (win.btAdapter && win.btAdapter.discovering ? "Scanning nearby devices..." : "No devices found - tap scan")
-                    color: Theme.muted
-                    font.family: Theme.fontSans
-                    font.pixelSize: 12
+                    text: win.backend.btDevicesList().length + " device" + (win.backend.btDevicesList().length === 1 ? "" : "s")
+                    color: Theme.muted; font.family: Theme.fontSans; font.pixelSize: 10
+                    Layout.fillWidth: true
+                }
+                Rectangle {
+                    radius: Math.max(6, Theme.radius - 4)
+                    color: win.backend.btShowUnnamed ? Theme.accentSoft : Theme.surfaceSoft
+                    border.width: 1; border.color: win.backend.btShowUnnamed ? Theme.accent : Theme.rim
+                    implicitWidth: bleLbl.implicitWidth + 16; implicitHeight: 22
+                    Text {
+                        id: bleLbl
+                        anchors.centerIn: parent
+                        text: "Unnamed BLE (" + win.backend.btHiddenCount() + ")"
+                        color: win.backend.btShowUnnamed ? Theme.accent : Theme.muted
+                        font.family: Theme.fontSans; font.pixelSize: 10; font.weight: Font.DemiBold
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    MouseArea {
+                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                        onClicked: win.backend.btShowUnnamed = !win.backend.btShowUnnamed
+                    }
                 }
             }
 
             Flickable {
-                visible: win.btOn && win.btDevicesList().length > 0
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                contentWidth: width
-                contentHeight: btCol.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-
+                Layout.fillWidth: true; Layout.fillHeight: true
+                clip: true; contentWidth: width; contentHeight: btCol.implicitHeight; boundsBehavior: Flickable.StopAtBounds
                 ColumnLayout {
                     id: btCol
-                    width: parent.width
-                    spacing: 6
-
+                    width: parent.width; spacing: 6
                     Repeater {
-                        model: win.btDevicesList()
+                        model: win.backend.btOn ? win.backend.btDevicesList() : []
                         Rectangle {
                             required property var modelData
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 54
-                            radius: 10
+                            readonly property string cleanName: win.backend.btCleanName(modelData)
+                            readonly property string typeLbl: win.backend.btTypeLabel(modelData)
+                            Layout.fillWidth: true; Layout.preferredHeight: 54; radius: 10
                             color: modelData.connected ? Theme.elevatedBg : Theme.glassBg
-                            border.width: 1
-                            border.color: modelData.connected ? Theme.accent : Theme.rim
-
+                            border.width: 1; border.color: modelData.connected ? Theme.accent : Theme.rim
                             RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 10
+                                anchors { fill: parent; margins: 10 }
                                 spacing: 8
-
-                                Text {
-                                    text: win.btIconFor(modelData)
-                                    color: modelData.connected ? Theme.accent : Theme.text
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 17
-                                }
-
+                                Text { text: win.backend.btIconFor(modelData); color: modelData.connected ? Theme.accent : Theme.text; font.family: Theme.fontMono; font.pixelSize: 16 }
                                 ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 1
+                                    Layout.fillWidth: true; spacing: 1
+                                    Text { text: cleanName || (modelData.address + " (Unnamed BLE)"); color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: modelData.connected ? Font.DemiBold : Font.Medium; elide: Text.ElideRight; Layout.fillWidth: true }
                                     Text {
-                                        Layout.fillWidth: true
-                                        text: modelData.name || modelData.deviceName || modelData.address
-                                        color: Theme.text
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 12
-                                        font.weight: modelData.connected ? Font.DemiBold : Font.Medium
-                                        elide: Text.ElideRight
-                                    }
-                                    Text {
-                                        text: modelData.pairing ? "Pairing..."
-                                            : (modelData.connected
-                                                ? (modelData.batteryAvailable ? "Connected · " + Math.round(modelData.battery * 100) + "%" : "Connected")
-                                                : (modelData.paired ? "Paired" : "Available"))
-                                        color: modelData.connected ? Theme.accent : Theme.muted
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 10
+                                        text: typeLbl + " · " + (modelData.pairing ? "Pairing..." : (modelData.connected ? (modelData.batteryAvailable ? "Connected · " + Math.round(modelData.battery * 100) + "%" : "Connected") : (modelData.paired ? "Paired" : "Available")))
+                                        color: modelData.connected ? Theme.accent : Theme.muted; font.family: Theme.fontSans; font.pixelSize: 10
+                                        elide: Text.ElideRight; Layout.fillWidth: true
                                     }
                                 }
-
                                 Rectangle {
-                                    Layout.preferredWidth: 74
-                                    Layout.preferredHeight: 28
-                                    radius: 7
-                                    color: modelData.connected ? Theme.glassBg : Theme.accent
+                                    Layout.preferredWidth: 74; Layout.preferredHeight: 28; radius: 7
+                                    color: modelData.connected ? Theme.surfaceSoft : Theme.accent
                                     border.width: 1; border.color: modelData.connected ? Theme.rim : Theme.accent
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: modelData.connected ? "Disconnect" : (modelData.paired ? "Connect" : "Pair")
-                                        color: modelData.connected ? Theme.text : Theme.accentFg
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 10
-                                        font.weight: Font.DemiBold
-                                    }
+                                    Text { anchors.centerIn: parent; text: modelData.connected ? "Disconnect" : (modelData.paired ? "Connect" : "Pair"); color: modelData.connected ? Theme.text : Theme.accentFg; font.family: Theme.fontSans; font.pixelSize: 10; font.weight: Font.DemiBold }
                                     MouseArea {
                                         anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            if (modelData.connected) {
-                                                modelData.disconnect();
-                                            } else if (modelData.paired) {
-                                                modelData.connect();
-                                            } else {
-                                                modelData.trusted = true;
-                                                modelData.pair();
-                                            }
+                                            if (modelData.connected) modelData.disconnect();
+                                            else if (modelData.paired) modelData.connect();
+                                            else { modelData.trusted = true; modelData.pair(); }
                                         }
                                     }
                                 }
-
-                                Rectangle {
-                                    visible: modelData.paired
-                                    width: 28; height: 28; radius: 7
-                                    color: Theme.glassBg
-                                    border.width: 1; border.color: Theme.rim
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "󰆴"
-                                        color: Theme.crit
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 14
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                        onClicked: modelData.forget()
-                                    }
-                                }
                             }
                         }
                     }
                 }
+            }
+
+            DeepLinkFooter {
+                label: "More Bluetooth & device settings"
+                onTriggered: win.shell.openSettingsTab("devices", "")
             }
         }
 
-        // AUDIO OUTPUT SUB-PAGE
+        // SUB-PAGE 3: AUDIO OUTPUT + INLINE VOLUME MIXER
         ColumnLayout {
             visible: win.page === "audio"
-            anchors.fill: parent
-            anchors.margins: 16
+            anchors { fill: parent; margins: 16 }
             spacing: 10
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 8
-
-                Rectangle {
-                    width: 28; height: 28; radius: 8
-                    color: aBackHov.hovered ? Theme.elevatedBg : Theme.glassBg
-                    border.width: 1; border.color: Theme.rim
-                    Text { anchors.centerIn: parent; text: "←"; color: Theme.text; font.pixelSize: 14 }
-                    HoverHandler { id: aBackHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.openPage("main") }
-                }
-
-                Text {
-                    text: "Sound Output"
-                    color: Theme.text
-                    font.family: Theme.fontSans
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
-                    Layout.fillWidth: true
-                }
+            SubHeader {
+                title: "Sound Output & Volume Mixer"
+                onBackClicked: win.openPage("main")
             }
 
             Flickable {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                contentWidth: width
-                contentHeight: sinkCol.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-
+                Layout.fillWidth: true; Layout.fillHeight: true
+                clip: true; contentWidth: width; contentHeight: audCol.implicitHeight; boundsBehavior: Flickable.StopAtBounds
                 ColumnLayout {
-                    id: sinkCol
-                    width: parent.width
-                    spacing: 6
+                    id: audCol
+                    width: parent.width; spacing: 8
 
+                    Text { text: "Output Devices"; color: Theme.accent; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold }
                     Repeater {
-                        model: win.audioSinks()
+                        model: win.backend.outputDevices()
                         Rectangle {
                             required property var modelData
-                            readonly property bool active: win.sink && modelData.id === win.sink.id
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 52
-                            radius: 10
-                            color: active ? Theme.elevatedBg : (sinkHov.hovered ? Theme.elevatedBg : Theme.glassBg)
-                            border.width: 1
-                            border.color: active ? Theme.accent : Theme.rim
-
+                            readonly property bool active: win.backend.sink && win.backend.sink.id === modelData.id
+                            Layout.fillWidth: true; Layout.preferredHeight: 42; radius: 9
+                            color: active ? Theme.elevatedBg : Theme.glassBg
+                            border.width: 1; border.color: active ? Theme.accent : Theme.rim
                             RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 10
-
-                                Text {
-                                    text: win.sinkIconFor(modelData)
-                                    color: active ? Theme.accent : Theme.text
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 17
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.description || modelData.nickname || modelData.name
-                                    color: Theme.text
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    font.weight: active ? Font.DemiBold : Font.Medium
-                                    elide: Text.ElideRight
-                                }
-
-                                Rectangle {
-                                    visible: active
-                                    width: 8; height: 8; radius: 4
-                                    color: Theme.accent
-                                }
+                                anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                                spacing: 8
+                                Text { text: win.backend.sinkIconFor(modelData); color: active ? Theme.accent : Theme.text; font.family: Theme.fontMono; font.pixelSize: 15 }
+                                Text { text: modelData.description || modelData.nickname || modelData.name; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 11; elide: Text.ElideRight; Layout.fillWidth: true }
+                                Text { visible: active; text: "󰄬"; color: Theme.accent; font.family: Theme.fontMono; font.pixelSize: 14 }
                             }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.backend.setDefaultNode(modelData.id) }
+                        }
+                    }
 
-                            HoverHandler { id: sinkHov; cursorShape: Qt.PointingHandCursor }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    Pipewire.preferredDefaultAudioSink = modelData;
-                                    Quickshell.execDetached(["wpctl", "set-default", String(modelData.id)]);
+                    Text { text: "Volume Mixer"; color: Theme.accent; font.family: Theme.fontSans; font.pixelSize: 11; font.weight: Font.DemiBold; Layout.topMargin: 4 }
+                    Text { visible: win.backend.appStreams().length === 0; text: "No apps currently playing audio"; color: Theme.muted; font.family: Theme.fontSans; font.pixelSize: 11 }
+                    Repeater {
+                        model: win.backend.appStreams()
+                        Rectangle {
+                            required property var modelData
+                            Layout.fillWidth: true; Layout.preferredHeight: 50; radius: 9
+                            color: Theme.glassBg; border.width: 1; border.color: Theme.rim
+                            ColumnLayout {
+                                anchors { fill: parent; margins: 8 }
+                                spacing: 2
+                                Text {
+                                    text: (modelData.properties && (modelData.properties["application.name"] || modelData.properties["node.name"])) || modelData.nickname || modelData.name || "App"
+                                    color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 10; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true
+                                }
+                                InlineSlider {
+                                    icon: (modelData.audio && modelData.audio.muted) ? "󰖁" : "󰝚"
+                                    minVal: 0; maxVal: 100
+                                    value: modelData.audio ? Math.round(modelData.audio.volume * 100) : 100
+                                    valueText: (modelData.audio && modelData.audio.muted) ? "Mute" : ((modelData.audio ? Math.round(modelData.audio.volume * 100) : 100) + "%")
+                                    onIconClicked: win.backend.toggleNodeMute(modelData.id)
+                                    onMoved: function(v) { win.backend.setNodeVolume(modelData.id, v); }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            DeepLinkFooter {
+                label: "More sound, mic & Bluetooth profiles"
+                onTriggered: win.shell.openSettingsTab("system", "sound")
+            }
+        }
+
+        // SUB-PAGE 4: NIGHT LIGHT STRENGTH
+        ColumnLayout {
+            visible: win.page === "nightlight"
+            anchors { fill: parent; margins: 16 }
+            spacing: 14
+
+            SubHeader {
+                title: "Night Light"
+                pillText: win.shell.nightLightOn ? "On" : "Off"
+                pillActive: win.shell.nightLightOn
+                onBackClicked: win.openPage("main")
+                onPillClicked: win.backend.toggleNightLight()
             }
 
             Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 44
-                radius: 10
-                color: Theme.glassBg
-                border.width: 1; border.color: Theme.rim
-                VolumeSliderRow {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12; anchors.rightMargin: 12
-                    showOutputArrow: false
+                Layout.fillWidth: true; Layout.preferredHeight: 96; radius: 10
+                color: Theme.glassBg; border.width: 1; border.color: Theme.rim
+                ColumnLayout {
+                    anchors { fill: parent; margins: 14 }
+                    spacing: 10
+                    Text { text: "Color Temperature (" + win.shell.nightLightTemp + "K)"; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold }
+                    InlineSlider {
+                        icon: "󰖔"
+                        minVal: 2500; maxVal: 6000
+                        value: win.shell.nightLightTemp
+                        valueText: win.shell.nightLightTemp + "K"
+                        onMoved: function(v) { win.backend.setNightLightTemp(v); }
+                    }
                 }
             }
+            Item { Layout.fillHeight: true }
+            DeepLinkFooter {
+                label: "Display settings"
+                onTriggered: win.shell.openSettingsTab("system", "display")
+            }
         }
-    }
 
-    Timer {
-        id: refreshDelay
-        interval: 900
-        onTriggered: {
-            refreshProc.running = true;
-            if (win.page === "wifi") wifiListProc.running = true;
+        // SUB-PAGE 5: DISPLAY MODE (Project / Multi-Monitor)
+        ColumnLayout {
+            visible: win.page === "display"
+            anchors { fill: parent; margins: 16 }
+            spacing: 10
+
+            SubHeader {
+                title: "Display Mode"
+                onBackClicked: win.openPage("main")
+            }
+
+            Repeater {
+                model: [
+                    { id: "extend",   icon: "󰍺", label: "Extend Displays",    desc: "Use all monitors side by side" },
+                    { id: "mirror",   icon: "󰍹", label: "Duplicate / Mirror", desc: "Mirror primary screen to external monitor" },
+                    { id: "primary",  icon: "󰌢", label: "Primary Screen Only",desc: "Show desktop on laptop/main display only" },
+                    { id: "external", icon: "󰡁", label: "Second Screen Only", desc: "Show desktop on external display only" }
+                ]
+                Rectangle {
+                    required property var modelData
+                    readonly property bool active: win.backend.displayMode === modelData.id
+                    Layout.fillWidth: true; Layout.preferredHeight: 54; radius: 10
+                    color: active ? Theme.elevatedBg : (dmHov.hovered ? Theme.elevatedBg : Theme.glassBg)
+                    border.width: 1; border.color: active ? Theme.accent : Theme.rim
+                    RowLayout {
+                        anchors { fill: parent; margins: 12 }
+                        spacing: 10
+                        Text { text: modelData.icon; color: active ? Theme.accent : Theme.text; font.family: Theme.fontMono; font.pixelSize: 18 }
+                        ColumnLayout {
+                            Layout.fillWidth: true; spacing: 1
+                            Text { text: modelData.label; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 12; font.weight: Font.DemiBold }
+                            Text { text: modelData.desc; color: Theme.muted; font.family: Theme.fontSans; font.pixelSize: 10 }
+                        }
+                    }
+                    HoverHandler { id: dmHov; cursorShape: Qt.PointingHandCursor }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: win.backend.applyDisplayMode(modelData.id) }
+                }
+            }
+            Item { Layout.fillHeight: true }
+            DeepLinkFooter {
+                label: "Resolution, Hz, Scale & Orientation"
+                onTriggered: win.shell.openSettingsTab("system", "display")
+            }
         }
     }
 }

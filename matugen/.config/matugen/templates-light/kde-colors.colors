@@ -1,0 +1,147 @@
+[ColorEffects:Disabled]
+Color=239,233,222
+ColorAmount=0.55
+ColorEffect=3
+ContrastAmount=0.65
+ContrastEffect=1
+IntensityAmount=0.1
+IntensityEffect=2
+
+[ColorEffects:Inactive]
+ChangeSelectionColor=false
+Color=239,233,222
+ColorAmount=0.025
+ColorEffect=2
+ContrastAmount=0.1
+ContrastEffect=2
+Enable=false
+IntensityAmount=0
+IntensityEffect=0
+
+[Colors:Button]
+BackgroundAlternate=229,221,208
+BackgroundNormal=239,233,222
+DecorationFocus={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+DecorationHover={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+ForegroundActive={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundInactive=109,101,89
+ForegroundLink={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundNegative=190,48,74
+ForegroundNeutral=168,108,24
+ForegroundNormal=29,26,22
+ForegroundPositive=38,128,88
+ForegroundVisited={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+
+[Colors:Complementary]
+BackgroundAlternate=229,221,208
+BackgroundNormal=236,229,216
+DecorationFocus={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+DecorationHover={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+ForegroundActive={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundInactive=109,101,89
+ForegroundLink={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundNegative=190,48,74
+ForegroundNeutral=168,108,24
+ForegroundNormal=29,26,22
+ForegroundPositive=38,128,88
+ForegroundVisited={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+
+[Colors:Header]
+BackgroundAlternate=236,229,216
+BackgroundNormal=239,233,222
+DecorationFocus={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+DecorationHover={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+ForegroundActive={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundInactive=109,101,89
+ForegroundLink={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundNegative=190,48,74
+ForegroundNeutral=168,108,24
+ForegroundNormal=29,26,22
+ForegroundPositive=38,128,88
+ForegroundVisited={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+
+[Colors:Header][Inactive]
+BackgroundAlternate=236,229,216
+BackgroundNormal=239,233,222
+DecorationFocus={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+DecorationHover={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+ForegroundActive={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundInactive=109,101,89
+ForegroundLink={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundNegative=190,48,74
+ForegroundNeutral=168,108,24
+ForegroundNormal=29,26,22
+ForegroundPositive=38,128,88
+ForegroundVisited={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+
+[Colors:Selection]
+BackgroundAlternate={{ colors.secondary_container.default.red }},{{ colors.secondary_container.default.green }},{{ colors.secondary_container.default.blue }}
+BackgroundNormal={{ colors.primary_container.default.red }},{{ colors.primary_container.default.green }},{{ colors.primary_container.default.blue }}
+DecorationFocus={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+DecorationHover={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundActive=29,26,22
+ForegroundInactive=29,26,22
+ForegroundLink={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundNegative=190,48,74
+ForegroundNeutral=168,108,24
+ForegroundNormal=29,26,22
+ForegroundPositive=38,128,88
+ForegroundVisited={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+
+[Colors:Tooltip]
+BackgroundAlternate=239,233,222
+BackgroundNormal=251,248,243
+DecorationFocus={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+DecorationHover={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+ForegroundActive={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundInactive=109,101,89
+ForegroundLink={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundNegative=190,48,74
+ForegroundNeutral=168,108,24
+ForegroundNormal=29,26,22
+ForegroundPositive=38,128,88
+ForegroundVisited={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+
+[Colors:View]
+BackgroundAlternate=246,242,234
+BackgroundNormal=251,248,243
+DecorationFocus={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+DecorationHover={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+ForegroundActive={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundInactive=109,101,89
+ForegroundLink={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundNegative=190,48,74
+ForegroundNeutral=168,108,24
+ForegroundNormal=29,26,22
+ForegroundPositive=38,128,88
+ForegroundVisited={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+
+[Colors:Window]
+BackgroundAlternate=239,233,222
+BackgroundNormal=246,242,234
+DecorationFocus={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+DecorationHover={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+ForegroundActive={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundInactive=109,101,89
+ForegroundLink={{ colors.primary.default.red }},{{ colors.primary.default.green }},{{ colors.primary.default.blue }}
+ForegroundNegative=190,48,74
+ForegroundNeutral=168,108,24
+ForegroundNormal=29,26,22
+ForegroundPositive=38,128,88
+ForegroundVisited={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
+
+[General]
+ColorScheme=Mondlicht
+Name=Mondlicht
+shadeSortColumn=true
+
+[KDE]
+contrast=0
+
+[WM]
+activeBackground=239,233,222
+activeBlend=229,221,208
+activeForeground=29,26,22
+inactiveBackground=246,242,234
+inactiveBlend=239,233,222
+inactiveForeground=109,101,89

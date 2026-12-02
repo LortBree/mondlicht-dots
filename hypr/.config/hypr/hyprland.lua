@@ -184,7 +184,18 @@ for _, ns in ipairs({
     "obsidian-shell",
     "obsidian-popover",
     "obsidian-dock",
+}) do
+    hl.layer_rule({
+        name         = "obsidian-glass-" .. ns,
+        match        = { namespace = "^(" .. ns .. ")$" },
+        no_anim      = true,
+        blur         = true,
+        ignore_alpha = 0.45,
+    })
+end
+for _, ns in ipairs({
     "obsidian-overview",
+    "obsidian-desktop-icons",
 }) do
     hl.layer_rule({
         name    = "obsidian-noanim-" .. ns,
@@ -238,7 +249,7 @@ hl.window_rule({
 
 hl.window_rule({
     name   = "mondlicht-settings-float",
-    match  = { title = "^(Mondlicht Settings)$" },
+    match  = { title = "^(Mondlicht (Settings|Studio|Pulse|Capture))$" },
     float  = true,
     center = true,
 })

@@ -10,12 +10,14 @@ case "${MODE}" in
     region)
         region="$(slurp || true)"
         [[ -z "${region}" ]] && exit 0
-        grim -g "${region}" - | satty --filename - --output-filename "${OUT_FILE}"
+        grim -g "${region}" "${OUT_FILE}"
+        wl-copy --type image/png < "${OUT_FILE}"
+        notify-send -a "Screenshot" "Screenshot Copied" "${OUT_FILE}"
         ;;
     full)
         grim "${OUT_FILE}"
-        wl-copy < "${OUT_FILE}"
-        notify-send -a "Screenshot" "Fullscreen Saved & Copied" "${OUT_FILE}"
+        wl-copy --type image/png < "${OUT_FILE}"
+        notify-send -a "Screenshot" "Fullscreen Copied" "${OUT_FILE}"
         ;;
     *)
         printf 'Usage: %s [region|full]\n' "$0" >&2

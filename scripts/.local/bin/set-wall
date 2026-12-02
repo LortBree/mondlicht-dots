@@ -2,7 +2,15 @@
 set -euo pipefail
 
 WALL_DIR="${HOME}/Pictures/Wallpapers"
-CACHE_FILE="${HOME}/.cache/current-wallpaper"
+CACHE_DIR="${HOME}/.cache"
+CACHE_FILE="${CACHE_DIR}/current-wallpaper"
+MODE_FILE="${CACHE_DIR}/theme-mode"
+
+read_mode() {
+    local m=""
+    [[ -f "${MODE_FILE}" ]] && m="$(tr -d '[:space:]' < "${MODE_FILE}" || true)"
+    [[ "${m}" == "light" ]] && printf 'light\n' || printf 'dark\n'
+}
 
 pick_wallpaper() {
     mkdir -p "${WALL_DIR}"
@@ -31,22 +39,34 @@ if [[ ! -f "${IMG}" || ! -r "${IMG}" ]]; then
 fi
 
 ABS_IMG="$(realpath "${IMG}")"
+MODE="$(read_mode)"
+
+# Generate palette first so LunarEclipseOrb initiates its rotation before the horizon wipe
+if [[ "${MODE}" == "light" ]]; then
+    matugen -c "${HOME}/.config/matugen/config-light.toml" image --source-color-index 0 -m light "${ABS_IMG}"
+    WIPE_ANGLE=26
+else
+    matugen image --source-color-index 0 -m dark "${ABS_IMG}"
+    WIPE_ANGLE=206
+fi
 
 if ! awww query >/dev/null 2>&1; then
     setsid -f awww-daemon </dev/null >/dev/null 2>&1
     sleep 0.5
 fi
 
+sleep 0.12
 awww img "${ABS_IMG}" \
-    --transition-type grow \
-    --transition-pos 0.5,0.5 \
+    --transition-type wipe \
+    --transition-angle "${WIPE_ANGLE}" \
+    --transition-step 14 \
+    --transition-bezier .22,1,.36,1 \
     --transition-fps 60 \
-    --transition-duration 0.9
+    --transition-duration 0.72
 
-matugen image --source-color-index 0 -m dark "${ABS_IMG}"
-
-mkdir -p "$(dirname "${CACHE_FILE}")"
+mkdir -p "${CACHE_DIR}"
 printf '%s\n' "${ABS_IMG}" > "${CACHE_FILE}"
+printf '%s\n' "${ABS_IMG}" > "${CACHE_DIR}/wallpaper-${MODE}"
 
 # Live-reload running desktop components (Quickshell auto-reloads colors.json via FileView)
 pkill -SIGUSR1 kitty >/dev/null 2>&1 || true

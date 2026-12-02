@@ -119,7 +119,7 @@ PanelWindow {
                 Rectangle {
                     anchors.fill: parent
                     radius: 3
-                    color: "#1c2233"
+                    color: Theme.trackBg
                 }
                 Rectangle {
                     width: win.isMuted ? 0 : Math.max(win.displayPct > 0 ? 6 : 0, parent.width * (win.displayPct / 100.0))
