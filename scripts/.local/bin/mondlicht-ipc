@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
+SOCK="${RUNTIME}/mondlicht-shell.sock"
+
+if [[ -S "${SOCK}" ]] && command -v mondlicht-ctl >/dev/null 2>&1; then
+    exec mondlicht-ctl "$@"
+elif [[ -S "${SOCK}" && -x "${HOME}/.local/bin/mondlicht-ctl" ]]; then
+    exec "${HOME}/.local/bin/mondlicht-ctl" "$@"
+fi
+
+exec qs -c mondlicht ipc call shell "$@"

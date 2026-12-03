@@ -11,6 +11,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Defaults populated by detect_hardware and overridable via CLI or interactive TUI
 PROFILE=""
 GPU=""
+SHELL_MODE="quickshell"
 WITH_APPS=1
 WITH_LAPTOP=""
 WITH_TUNING=1
@@ -59,6 +60,7 @@ Usage: ./install.sh [options]
 Options:
   --profile <name>    pc-standard | laptop-standard | laptop-hidpi
   --gpu <vendor>      intel | amd | nvidia | hybrid
+  --shell <name>      quickshell | mondlicht-rs | both  (alias: rs)
   --with-apps         Install apps group (Brave, Antigravity, Spotify, spotify-player, Docker, CUPS, KDE Connect, fwupd)
   --no-apps           Skip optional apps group (install core desktop only)
   --with-laptop       Install laptop packages (brightnessctl, smartmontools, thermald on Intel)
@@ -95,10 +97,19 @@ validate_aur() {
     esac
 }
 
+validate_shell() {
+    case "$1" in
+        rs|mondlicht-rs) SHELL_MODE="mondlicht-rs" ;;
+        quickshell|both) SHELL_MODE="$1" ;;
+        *) printf 'Invalid --shell: %s\n' "$1" >&2; exit 1 ;;
+    esac
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --profile)      PROFILE="${2:-}"; validate_profile "${PROFILE}"; shift 2 ;;
         --gpu)          GPU="${2:-}"; validate_gpu "${GPU}"; shift 2 ;;
+        --shell)        validate_shell "${2:-}"; shift 2 ;;
         --with-apps)    WITH_APPS=1; APPS_SET=1; shift ;;
         --no-apps)      WITH_APPS=0; APPS_SET=1; shift ;;
         --with-laptop)  WITH_LAPTOP=1; LAPTOP_SET=1; shift ;;
@@ -274,14 +285,17 @@ apply_item_action() {
         1)
             GPU="$(cycle_list "${GPU}" "${dir}" intel amd nvidia hybrid)"
             ;;
-        2) WITH_APPS="$(toggle_bool "${WITH_APPS}")"; APPS_SET=1 ;;
-        3) WITH_LAPTOP="$(toggle_bool "${WITH_LAPTOP}")"; LAPTOP_SET=1 ;;
-        4) WITH_TUNING="$(toggle_bool "${WITH_TUNING}")"; TUNING_SET=1 ;;
-        5)
+        2)
+            SHELL_MODE="$(cycle_list "${SHELL_MODE}" "${dir}" quickshell mondlicht-rs both)"
+            ;;
+        3) WITH_APPS="$(toggle_bool "${WITH_APPS}")"; APPS_SET=1 ;;
+        4) WITH_LAPTOP="$(toggle_bool "${WITH_LAPTOP}")"; LAPTOP_SET=1 ;;
+        5) WITH_TUNING="$(toggle_bool "${WITH_TUNING}")"; TUNING_SET=1 ;;
+        6)
             AUR_MODE="$(cycle_list "${AUR_MODE}" "${dir}" yay paru bootstrap skip)"
             ;;
-        6) WITH_BOOT="$(toggle_bool "${WITH_BOOT}")" ;;
-        7) DRY_RUN="$(toggle_bool "${DRY_RUN}")" ;;
+        7) WITH_BOOT="$(toggle_bool "${WITH_BOOT}")" ;;
+        8) DRY_RUN="$(toggle_bool "${DRY_RUN}")" ;;
     esac
 }
 
@@ -289,17 +303,18 @@ item_hint() {
     case "$1" in
         0) printf 'Hyprland display & scaling preset -> ~/.config/hypr/host.lua' ;;
         1) printf 'Vulkan / VA-API driver packages + GPU env flags' ;;
-        2) printf 'Brave, Antigravity, Spotify, TUI, Docker, CUPS, KDE Connect' ;;
-        3) printf 'Laptop power/backlight tools (brightnessctl, smartmontools)' ;;
-        4) printf 'systemd-resolved, ZRAM sysctl, journald cap, Brave/Spicetify debloat' ;;
-        5) printf 'AUR helper for ttf-geist, qt6ct-kde, spotify, quickshell' ;;
-        6) printf 'Build & install Dark Mondlicht SDDM + GRUB theme (sudo)' ;;
-        7) printf 'Preview commands & diffs without modifying packages or files' ;;
-        8)
+        2) printf 'Desktop shell runtime: Quickshell QML or lightweight Rust mondlicht-rs' ;;
+        3) printf 'Brave, Antigravity, Spotify, TUI, Docker, CUPS, KDE Connect' ;;
+        4) printf 'Laptop power/backlight tools (brightnessctl, smartmontools)' ;;
+        5) printf 'systemd-resolved, ZRAM sysctl, journald cap, Brave/Spicetify debloat' ;;
+        6) printf 'AUR helper for ttf-geist, qt6ct-kde, spotify, quickshell' ;;
+        7) printf 'Build & install Dark Mondlicht SDDM + GRUB theme (sudo)' ;;
+        8) printf 'Preview commands & diffs without modifying packages or files' ;;
+        9)
             if [[ "${DRY_RUN}" -eq 1 ]]; then
-                printf 'Ready (Dry-Run): %s · gpu-%s · aur=%s' "${PROFILE}" "${GPU}" "${AUR_MODE}"
+                printf 'Ready (Dry-Run): %s · gpu-%s · shell=%s · aur=%s' "${PROFILE}" "${GPU}" "${SHELL_MODE}" "${AUR_MODE}"
             else
-                printf 'Ready to install: %s · gpu-%s · aur=%s' "${PROFILE}" "${GPU}" "${AUR_MODE}"
+                printf 'Ready to install: %s · gpu-%s · shell=%s · aur=%s' "${PROFILE}" "${GPU}" "${SHELL_MODE}" "${AUR_MODE}"
             fi
             ;;
     esac
@@ -314,6 +329,7 @@ render_tui() {
     local labels=(
         "Machine Profile"
         "GPU Preset"
+        "Desktop Shell"
         "Desktop & Apps"
         "Laptop & Power"
         "Tuning & Debloat"
@@ -324,6 +340,7 @@ render_tui() {
     local descs=(
         "pc-standard | laptop-standard | laptop-hidpi"
         "intel | amd | nvidia | hybrid"
+        "quickshell | mondlicht-rs | both"
         "Brave, Antigravity, Spotify, TUI, KDE Connect"
         "brightnessctl, smartmontools"
         "Brave policy/VA-API, Spicetify, ZRAM, journald"
@@ -334,7 +351,7 @@ render_tui() {
 
     printf '\033[H'
     printf '%s╭──────────────────────────────────────────────────────────────────────╮%s\033[K\n' "${C_DIM}" "${C_RST}"
-    printf '%s│%s  %s☽  Mondlicht Arch Installer%s   %sHyprland · Quickshell · Systemd%s       %s│%s\033[K\n' \
+    printf '%s│%s  %s☽  Mondlicht Arch Installer%s   %sHyprland · Wayland Shell · Systemd%s    %s│%s\033[K\n' \
         "${C_DIM}" "${C_RST}" "${C_BOLD}${C_BLUE}" "${C_RST}" "${C_LAV}" "${C_RST}" "${C_DIM}" "${C_RST}"
     printf '%s├──────────────────────────────────────────────────────────────────────┤%s\033[K\n' "${C_DIM}" "${C_RST}"
     printf '  %sSystem%s : %s · %s RAM · Boot: %s\033[K\n' "${C_DIM}" "${C_RST}" "${CPU_MODEL}" "${RAM_TOTAL}" "${BOOTLOADER}"
@@ -343,7 +360,7 @@ render_tui() {
     printf '%s├──────────────────────────────────────────────────────────────────────┤%s\033[K\n' "${C_DIM}" "${C_RST}"
 
     local i val_str row_bg marker num_col label_col val_col
-    for (( i = 0; i < 8; i++ )); do
+    for (( i = 0; i < 9; i++ )); do
         if [[ "$i" -eq "${sel}" ]]; then
             row_bg="${C_SEL}"
             marker="${C_LAV}${C_BOLD}▸${C_RST}${row_bg}"
@@ -361,12 +378,13 @@ render_tui() {
         case "$i" in
             0) val_str="$(printf '%s‹ %-15s ›%s' "${val_col}" "${PROFILE}" "${C_RST}${row_bg}")" ;;
             1) val_str="$(printf '%s‹ %-15s ›%s' "${val_col}" "${GPU}" "${C_RST}${row_bg}")" ;;
-            2) val_str="$(pill_bool "${WITH_APPS}")${row_bg}             " ;;
-            3) val_str="$(pill_bool "${WITH_LAPTOP}")${row_bg}             " ;;
-            4) val_str="$(pill_bool "${WITH_TUNING}")${row_bg}             " ;;
-            5) val_str="$(printf '%s‹ %-15s ›%s' "${C_LAV}${C_BOLD}" "${AUR_MODE}" "${C_RST}${row_bg}")" ;;
-            6) val_str="$(pill_bool "${WITH_BOOT}")${row_bg}             " ;;
-            7) val_str="$(pill_bool "${DRY_RUN}")${row_bg}             " ;;
+            2) val_str="$(printf '%s‹ %-15s ›%s' "${C_LAV}${C_BOLD}" "${SHELL_MODE}" "${C_RST}${row_bg}")" ;;
+            3) val_str="$(pill_bool "${WITH_APPS}")${row_bg}             " ;;
+            4) val_str="$(pill_bool "${WITH_LAPTOP}")${row_bg}             " ;;
+            5) val_str="$(pill_bool "${WITH_TUNING}")${row_bg}             " ;;
+            6) val_str="$(printf '%s‹ %-15s ›%s' "${C_LAV}${C_BOLD}" "${AUR_MODE}" "${C_RST}${row_bg}")" ;;
+            7) val_str="$(pill_bool "${WITH_BOOT}")${row_bg}             " ;;
+            8) val_str="$(pill_bool "${DRY_RUN}")${row_bg}             " ;;
         esac
 
         printf '%s %s %s[%d]%s %s%-18s%s %s  %s%s%s\033[K\n' \
@@ -379,7 +397,7 @@ render_tui() {
     printf '%s├──────────────────────────────────────────────────────────────────────┤%s\033[K\n' "${C_DIM}" "${C_RST}"
     local action_label="Start Installation"
     [[ "${DRY_RUN}" -eq 1 ]] && action_label="Start Dry-Run Simulation"
-    if [[ "${sel}" -eq 8 ]]; then
+    if [[ "${sel}" -eq 9 ]]; then
         printf '%s %s▸%s%s  %s▶ %-26s%s  %sPress Enter or i to begin%s\033[K\n' \
             "${C_SEL}" "${C_LAV}${C_BOLD}" "${C_RST}" "${C_SEL}" \
             "${C_OK}${C_BOLD}" "${action_label}" "${C_RST}${C_SEL}" \
@@ -416,31 +434,31 @@ if [[ "${AUTO_YES}" -eq 0 ]]; then
             if [[ "${k1}" == "[" || "${k1}" == "O" ]]; then
                 IFS= read -rsn1 -t 0.05 k2 || k2=""
                 case "${k2}" in
-                    A) selected=$(( (selected + 8) % 9 )) ;;
-                    B) selected=$(( (selected + 1) % 9 )) ;;
-                    C) [[ "${selected}" -lt 8 ]] && apply_item_action "${selected}" 1 ;;
-                    D) [[ "${selected}" -lt 8 ]] && apply_item_action "${selected}" -1 ;;
+                    A) selected=$(( (selected + 9) % 10 )) ;;
+                    B) selected=$(( (selected + 1) % 10 )) ;;
+                    C) [[ "${selected}" -lt 9 ]] && apply_item_action "${selected}" 1 ;;
+                    D) [[ "${selected}" -lt 9 ]] && apply_item_action "${selected}" -1 ;;
                 esac
             fi
         else
             case "${key}" in
-                k|K) selected=$(( (selected + 8) % 9 )) ;;
-                j|J) selected=$(( (selected + 1) % 9 )) ;;
-                l|L) [[ "${selected}" -lt 8 ]] && apply_item_action "${selected}" 1 ;;
-                h|H) [[ "${selected}" -lt 8 ]] && apply_item_action "${selected}" -1 ;;
+                k|K) selected=$(( (selected + 9) % 10 )) ;;
+                j|J) selected=$(( (selected + 1) % 10 )) ;;
+                l|L) [[ "${selected}" -lt 9 ]] && apply_item_action "${selected}" 1 ;;
+                h|H) [[ "${selected}" -lt 9 ]] && apply_item_action "${selected}" -1 ;;
                 " "|"")
-                    if [[ "${selected}" -eq 8 ]]; then
+                    if [[ "${selected}" -eq 9 ]]; then
                         break
                     else
                         apply_item_action "${selected}" 1
                     fi
                     ;;
-                [1-8])
+                [1-9])
                     selected=$((key - 1))
                     apply_item_action "${selected}" 1
                     ;;
                 r|R)
-                    PROFILE=""; GPU=""; AUR_MODE=""; LAPTOP_SET=0
+                    PROFILE=""; GPU=""; AUR_MODE=""; SHELL_MODE="quickshell"; LAPTOP_SET=0
                     detect_hardware
                     ;;
                 i|I) break ;;
@@ -530,11 +548,39 @@ else
     ok_msg "Wrote ${HOST_LUA}"
 fi
 
-step_header 4 6 "Applying Mondlicht dotfiles with GNU Stow"
+step_header 4 6 "Applying Mondlicht dotfiles with GNU Stow (shell=${SHELL_MODE})"
+if [[ "${SHELL_MODE}" == "mondlicht-rs" || "${SHELL_MODE}" == "both" ]]; then
+    RS_SRC="${REPO_DIR}/../mondlicht-rs"
+    if [[ "${DRY_RUN}" -eq 1 ]]; then
+        printf '  %s[DRY-RUN]%s Build & install mondlicht-rs binaries -> %s/.local/bin/\n' "${C_DIM}" "${C_RST}" "${HOME}"
+    else
+        mkdir -p "${HOME}/.config/mondlicht" "${HOME}/.local/bin"
+        printf '%s\n' "${SHELL_MODE}" > "${HOME}/.config/mondlicht/shell-choice"
+        if [[ ! -d "${RS_SRC}" ]] && command -v git >/dev/null 2>&1; then
+            warn_msg "mondlicht-rs workspace not found at ${RS_SRC}; place or clone mondlicht-rs beside ${REPO_DIR} and run cargo build --release --workspace"
+        fi
+        if [[ -d "${RS_SRC}" ]]; then
+            export PATH="${HOME}/.cargo/bin:${PATH}"
+            if ! command -v cargo >/dev/null 2>&1; then
+                info_msg "Installing Rust user toolchain via rustup..."
+                curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
+            fi
+            cargo build --manifest-path "${RS_SRC}/Cargo.toml" --release --workspace
+            for bin in mondlicht-shell mondlicht-ctl mondlicht-settings mondlicht-vitals mondlicht-folio mondlicht-aperture; do
+                if [[ -x "${RS_SRC}/target/release/${bin}" ]]; then
+                    install -m 755 "${RS_SRC}/target/release/${bin}" "${HOME}/.local/bin/${bin}"
+                fi
+            done
+        fi
+    fi
+fi
+
 if [[ "${DRY_RUN}" -eq 1 ]]; then
-    "${REPO_DIR}/apply.sh" --dry-run
+    "${REPO_DIR}/apply.sh" --dry-run --shell "${SHELL_MODE}"
 else
-    "${REPO_DIR}/apply.sh"
+    mkdir -p "${HOME}/.config/mondlicht"
+    printf '%s\n' "${SHELL_MODE}" > "${HOME}/.config/mondlicht/shell-choice"
+    "${REPO_DIR}/apply.sh" --shell "${SHELL_MODE}"
 fi
 
 step_header 5 6 "Enabling core systemd services"
