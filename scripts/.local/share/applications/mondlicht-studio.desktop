@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Mondlicht Studio
-GenericName=Creative Scratchpad
-Comment=Scratchpad & Notes Studio for Mondlicht Desktop
+Name=Folio
+GenericName=Notes & Focus
+Comment=Minimal Notes, Tasks & Focus Timer
 Exec=sh -c "$HOME/.local/bin/mondlicht-studio"
 Icon=mondlicht-studio
 Terminal=false
 Categories=Utility;TextEditor;
-Keywords=notes;studio;scratchpad;markdown;mondlicht;
+Keywords=folio;notes;tasks;focus;studio;scratchpad;markdown;
 StartupNotify=false

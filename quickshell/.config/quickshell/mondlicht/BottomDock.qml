@@ -31,7 +31,7 @@ PanelWindow {
     property bool _dockArmed: false
     property bool themeReveal: false
 
-    readonly property bool revealed: !(win.shell.launcherOpen && win.screen === win.shell.targetScreen) && (!ShellConfig.autoHideBottom || activeHover || ctxOpen || powerCardOpen || win.themeReveal || (win.shell.overviewOpen && win.screen === win.shell.targetScreen) || (win.screen === win.shell.ambientScreen))
+    readonly property bool revealed: !win.shell.launcherOpen && (!ShellConfig.autoHideBottom || activeHover || ctxOpen || powerCardOpen || win.themeReveal || win.shell.overviewOpen || win.shell.desktopEmpty)
 
     Timer {
         interval: 600
@@ -148,15 +148,15 @@ PanelWindow {
         } else if (actionId === "lock") {
             Quickshell.execDetached(["hyprlock"]);
         } else if (actionId === "power") {
-            win.shell.openOnly("power", win.screen);
+            win.shell.openOnly("power");
         }
     }
 
     readonly property var powerCardItems: [
-        { id: "studio",   icon: "󰔛", label: "Studio",   sub: "Mondlicht Studio", accent: true },
-        { id: "pulse",    icon: "󰓇", label: "Pulse",    sub: "Mondlicht Pulse",  accent: true },
-        { id: "capture",  icon: "󰄀", label: "Capture",  sub: "Mondlicht Capture", accent: true },
-        { id: "settings", icon: "󰒓", label: "Settings", sub: "Mondlicht Settings", accent: false },
+        { id: "studio",   icon: "󰏫", svg: "mondlicht-studio.svg",   label: "Folio",    sub: "Notes & Focus",     accent: true },
+        { id: "pulse",    icon: "󰄪", svg: "mondlicht-pulse.svg",    label: "Vitals",   sub: "System Monitor",    accent: true },
+        { id: "capture",  icon: "󰻛", svg: "mondlicht-capture.svg",  label: "Aperture", sub: "Capture & Gallery", accent: true },
+        { id: "settings", icon: "󰒓", svg: "mondlicht-settings.svg", label: "Settings", sub: "Preferences",       accent: false },
         { id: "theme",    icon: Theme.isLight ? "󰖔" : "󰖨", label: Theme.isLight ? "Obsidian Luna" : "Sun Gaze", sub: "Toggle Theme", accent: false },
         { id: "kitty",    icon: "󰆍", label: "Kitty",    sub: "Terminal", accent: false },
         { id: "dolphin",  icon: "󰉋", label: "Dolphin",  sub: "Files", accent: false },
@@ -196,15 +196,15 @@ PanelWindow {
                 onLeftClicked: {
                     win.powerCardOpen = false;
                     win.ctxOpen = false;
-                    win.shell.openOnly("launcher", win.screen);
+                    win.shell.openOnly("launcher");
                 }
                 onRightClicked: win.togglePowerCard(orbBtn)
                 onHoveredChanged: function(isHov) {
                     if (isHov) {
                         win.hoveredTileIdx = -1;
-                        win.hoverText = "Mondlicht Command";
+                        win.hoverText = "Applications";
                         win.hoverCenterX = orbBtn.mapToItem(fullArea, orbBtn.width / 2, 0).x;
-                    } else if (win.hoverText === "Mondlicht Command") {
+                    } else if (win.hoverText === "Applications") {
                         win.hoverText = "";
                     }
                 }
@@ -360,7 +360,7 @@ PanelWindow {
                         font.pixelSize: 13
                     }
                     Text {
-                        text: "Mondlicht Command"
+                        text: "Quick Menu"
                         color: Theme.text
                         font.family: Theme.fontSans
                         font.pixelSize: 12
@@ -412,7 +412,19 @@ PanelWindow {
                                 anchors { fill: parent; leftMargin: 9; rightMargin: 8 }
                                 spacing: 7
 
+                                Image {
+                                    visible: Boolean(modelData.svg)
+                                    Layout.preferredWidth: 19
+                                    Layout.preferredHeight: 19
+                                    sourceSize: Qt.size(38, 38)
+                                    smooth: true
+                                    source: modelData.svg
+                                        ? ("file://" + Quickshell.env("HOME") + "/.local/share/icons/hicolor/scalable/apps/" + modelData.svg)
+                                        : ""
+                                }
+
                                 Text {
+                                    visible: !modelData.svg
                                     text: modelData.icon
                                     color: modelData.danger ? Theme.crit : (modelData.accent ? Theme.accent : Theme.secondary)
                                     font.family: Theme.fontMono
@@ -925,7 +937,7 @@ PanelWindow {
                         onClicked: {
                             win.ctxOpen = false;
                             win.powerCardOpen = false;
-                            win.shell.openOnly("wallpaper", win.screen);
+                            win.shell.openOnly("wallpaper");
                         }
                     }
                 }

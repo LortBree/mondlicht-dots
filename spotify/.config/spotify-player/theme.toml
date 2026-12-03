@@ -31,3 +31,37 @@ current_playing = { fg = "Green", modifiers = ["Bold"] }
 page_desc = { fg = "BrightBlue", modifiers = ["Bold"] }
 table_header = { fg = "BrightMagenta", modifiers = ["Bold"] }
 border = { fg = "BrightBlack" }
+
+[[themes]]
+name = "sun-gaze"
+[themes.palette]
+background = "#f6f2ea"
+foreground = "#1d1a16"
+black = "#efe9de"
+red = "#c43e52"
+green = "#2b7a56"
+yellow = "#b07012"
+blue = "#b56522"
+magenta = "#8c5830"
+cyan = "#2c6b7a"
+white = "#1d1a16"
+bright_black = "#6d6559"
+bright_red = "#d9556a"
+bright_green = "#38946a"
+bright_yellow = "#c9851e"
+bright_blue = "#984f14"
+bright_magenta = "#a66c40"
+bright_cyan = "#388194"
+bright_white = "#1d1a16"
+
+[themes.component_style]
+selection = { fg = "White", bg = "Blue", modifiers = ["Bold"] }
+playback_track = { fg = "Blue", modifiers = ["Bold"] }
+playback_artists = { fg = "Magenta" }
+playback_album = { fg = "BrightBlack" }
+playback_metadata = { fg = "BrightBlack" }
+playback_progress_bar = { fg = "Blue", bg = "Black" }
+current_playing = { fg = "Green", modifiers = ["Bold"] }
+page_desc = { fg = "Blue", modifiers = ["Bold"] }
+table_header = { fg = "Magenta", modifiers = ["Bold"] }
+border = { fg = "BrightBlack" }

@@ -9,10 +9,10 @@ FloatingWindow {
     required property var shell
     required property var backend
 
-    title: "Mondlicht Studio"
+    title: "Folio"
     implicitWidth: 780
-    implicitHeight: 540
-    minimumSize: Qt.size(680, 460)
+    implicitHeight: 520
+    minimumSize: Qt.size(660, 440)
     color: "transparent"
     visible: true
 
@@ -22,17 +22,14 @@ FloatingWindow {
     readonly property string notesPath: dataDir + "/notes.md"
     readonly property string tasksPath: dataDir + "/tasks.json"
 
-    // Notes state
     property bool _notesInitializing: false
     property bool _notesDirty: false
     property bool _notesSaving: false
     property bool _copiedBadge: false
     property bool _confirmClearNotes: false
 
-    // Tasks state
     property var tasks: []
 
-    // Focus timer bridge (drives shell.qml state when wired; local fallback otherwise)
     readonly property bool _hasShellFocus: !!(win.shell && win.shell.focusRunning !== undefined)
     property bool _localRunning: false
     property int _localTotalSec: 1500
@@ -148,16 +145,6 @@ FloatingWindow {
         saveTasks();
     }
 
-    function cycleTaskPriority(idx) {
-        if (idx < 0 || idx >= win.tasks.length) return;
-        const next = win.tasks.slice();
-        const cur = next[idx];
-        const nextPrio = (cur.priority === "focus") ? "normal" : "focus";
-        next[idx] = { id: cur.id, text: cur.text, done: Boolean(cur.done), priority: nextPrio };
-        win.tasks = next;
-        saveTasks();
-    }
-
     function removeTask(idx) {
         if (idx < 0 || idx >= win.tasks.length) return;
         const next = win.tasks.slice();
@@ -173,7 +160,6 @@ FloatingWindow {
         saveTasks();
     }
 
-    // Fallback ticker used only when shell.qml does not yet own focusRunning
     Timer {
         interval: 1000
         running: !win._hasShellFocus && win._localRunning
@@ -184,7 +170,7 @@ FloatingWindow {
             } else {
                 win._localRemainingSec = 0;
                 win._localRunning = false;
-                Quickshell.execDetached(["notify-send", "-a", "Mondlicht Studio", "Focus Complete", win.focusLabel]);
+                Quickshell.execDetached(["notify-send", "-a", "Folio", "Focus Complete", win.focusLabel]);
             }
             eclipseCanvas.requestPaint();
         }
@@ -290,776 +276,592 @@ FloatingWindow {
         color: Theme.voidBg
         border.width: 1
         border.color: Theme.rim
+        clip: true
         focus: true
 
         Keys.onEscapePressed: win.shell.studioOpen = false
 
-        Rectangle {
-            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 1 }
-            height: 28
-            radius: Math.max(2, Theme.radius - 1)
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.sheen }
-                GradientStop { position: 1.0; color: "transparent" }
-            }
-        }
+        RowLayout {
+            anchors.fill: parent
+            spacing: 0
 
-        ColumnLayout {
-            anchors { fill: parent; margins: 16 }
-            spacing: 12
-
-            // Header
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-
-                Rectangle {
-                    width: 28; height: 28
-                    radius: Math.max(6, Theme.radius - 3)
-                    color: Theme.accentSoft
-                    border.width: 1
-                    border.color: Theme.accent
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰏫"
-                        color: Theme.accent
-                        font.family: Theme.fontMono
-                        font.pixelSize: 14
-                    }
-                }
+            // Left Sidebar: Focus Timer + Clean Tasks Checklist
+            Rectangle {
+                Layout.preferredWidth: 256
+                Layout.fillHeight: true
+                color: Theme.glassBg
 
                 ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    Text {
-                        text: "Mondlicht Studio"
-                        color: Theme.text
-                        font.family: Theme.fontSans
-                        font.pixelSize: 14
-                        font.weight: Font.Bold
-                    }
-                    Text {
-                        text: "Scratchpad, Tasks & Eclipse Focus"
-                        color: Theme.muted
-                        font.family: Theme.fontSans
-                        font.pixelSize: 10
-                    }
-                }
+                    anchors { fill: parent; margins: 18 }
+                    spacing: 14
 
-                Rectangle {
-                    visible: win._notesSaving || win._notesDirty
-                    implicitWidth: saveStateLbl.implicitWidth + 14
-                    implicitHeight: 22
-                    radius: 11
-                    color: Theme.surfaceSoft
-                    border.width: 1
-                    border.color: Theme.rim
-                    Text {
-                        id: saveStateLbl
-                        anchors.centerIn: parent
-                        text: win._notesSaving ? "Saving…" : "Unsaved"
-                        color: Theme.muted
-                        font.family: Theme.fontMono
-                        font.pixelSize: 10
+                    // Radial Eclipse Focus Ring
+                    Item {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.preferredWidth: 118
+                        Layout.preferredHeight: 118
+
+                        Canvas {
+                            id: eclipseCanvas
+                            anchors.fill: parent
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.reset();
+                                const cx = width / 2;
+                                const cy = height / 2;
+                                const r = Math.min(cx, cy) - 8;
+                                const startA = -Math.PI / 2;
+                                const done = (win.focusRemainingSec === 0);
+                                const prog = done ? 1.0 : win.focusProgress;
+                                const endA = startA + Math.PI * 2 * prog;
+
+                                ctx.beginPath();
+                                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                                ctx.lineWidth = 5;
+                                ctx.strokeStyle = String(Theme.trackBg);
+                                ctx.stroke();
+
+                                if (prog > 0.002) {
+                                    const arcCol = done ? Theme.ok : (win.focusRunning ? Theme.accent : Theme.secondary);
+                                    ctx.beginPath();
+                                    ctx.arc(cx, cy, r, startA, endA);
+                                    ctx.lineWidth = 5;
+                                    ctx.lineCap = "round";
+                                    ctx.strokeStyle = String(arcCol);
+                                    ctx.stroke();
+
+                                    const hx = cx + Math.cos(endA) * r;
+                                    const hy = cy + Math.sin(endA) * r;
+                                    ctx.beginPath();
+                                    ctx.arc(hx, hy, 4.5, 0, Math.PI * 2);
+                                    ctx.fillStyle = String(Qt.rgba(arcCol.r, arcCol.g, arcCol.b, 0.30));
+                                    ctx.fill();
+
+                                    ctx.beginPath();
+                                    ctx.arc(hx, hy, 2.5, 0, Math.PI * 2);
+                                    ctx.fillStyle = String(arcCol);
+                                    ctx.fill();
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            anchors.centerIn: parent
+                            spacing: 1
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: win.fmtClock(win.focusRemainingSec)
+                                color: Theme.text
+                                font.family: Theme.fontMono
+                                font.pixelSize: 22
+                                font.weight: Font.Bold
+                            }
+                            Text {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: win.focusRemainingSec === 0 ? "DONE" : (win.focusRunning ? "FOCUS" : "PAUSED")
+                                color: win.focusRemainingSec === 0 ? Theme.ok : (win.focusRunning ? Theme.accent : Theme.muted)
+                                font.family: Theme.fontMono
+                                font.pixelSize: 9
+                                font.weight: Font.DemiBold
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.toggleFocus()
+                        }
                     }
-                }
 
-                Rectangle {
-                    width: 28; height: 28
-                    radius: Math.max(6, Theme.radius - 3)
-                    color: closeHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft
-                    border.width: 1
-                    border.color: Theme.rim
-                    Text {
-                        anchors.centerIn: parent
-                        text: "✕"
-                        color: Theme.muted
-                        font.family: Theme.fontSans
-                        font.pixelSize: 12
-                    }
-                    HoverHandler { id: closeHov; cursorShape: Qt.PointingHandCursor }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: win.shell.studioOpen = false
-                    }
-                }
-            }
-
-            // 2-Column Workspace
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 12
-
-                // Left Column: Markdown Notes Scratchpad
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 380
-                    radius: Theme.radius
-                    color: Theme.glassBg
-                    border.width: 1
-                    border.color: Theme.rim
-
+                    // Minimal borderless session title
                     ColumnLayout {
-                        anchors { fill: parent; margins: 12 }
-                        spacing: 8
+                        Layout.fillWidth: true
+                        spacing: 3
+                        TextInput {
+                            id: focusLabelInput
+                            Layout.fillWidth: true
+                            horizontalAlignment: TextInput.AlignHCenter
+                            color: Theme.text
+                            selectionColor: Theme.accentSoft
+                            selectedTextColor: Theme.text
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                            clip: true
+                            onTextEdited: win.setFocusState(undefined, undefined, undefined, text)
+                            Keys.onReturnPressed: frame.forceActiveFocus()
+                            Keys.onEscapePressed: win.shell.studioOpen = false
+                            Text {
+                                visible: focusLabelInput.text.length === 0
+                                anchors.centerIn: parent
+                                text: "Session title..."
+                                color: Theme.muted
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                            }
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 24
+                            Layout.rightMargin: 24
+                            Layout.preferredHeight: 1
+                            color: focusLabelInput.activeFocus ? Theme.accent : Theme.rim
+                        }
+                    }
 
+                    // Preset pills + Start / Reset
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Repeater {
+                            model: [
+                                { label: "15m", secs: 900 },
+                                { label: "25m", secs: 1500 },
+                                { label: "50m", secs: 3000 }
+                            ]
+                            Rectangle {
+                                required property var modelData
+                                readonly property bool active: win.focusTotalSec === modelData.secs
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 26
+                                radius: 7
+                                color: active ? Theme.accentSoft : (preHov.hovered ? Theme.elevatedBg : "transparent")
+                                border.width: 1
+                                border.color: active ? Theme.accent : Theme.rim
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: active ? Theme.accent : Theme.muted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 11
+                                    font.weight: active ? Font.Bold : Font.Medium
+                                }
+                                HoverHandler { id: preHov; cursorShape: Qt.PointingHandCursor }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.selectPreset(modelData.secs)
+                                }
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 30
+                            radius: 8
+                            color: startHov.hovered ? Theme.secondary : Theme.accent
+                            Text {
+                                anchors.centerIn: parent
+                                text: win.focusRunning ? "Pause" : (win.focusRemainingSec === 0 ? "Restart" : "Start Focus")
+                                color: Theme.accentFg
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                                font.weight: Font.Bold
+                            }
+                            HoverHandler { id: startHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.toggleFocus()
+                            }
+                        }
+                        Rectangle {
+                            Layout.preferredWidth: 30
+                            Layout.preferredHeight: 30
+                            radius: 8
+                            color: rstHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft
+                            border.width: 1
+                            border.color: Theme.rim
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰑐"
+                                color: Theme.text
+                                font.family: Theme.fontMono
+                                font.pixelSize: 13
+                            }
+                            HoverHandler { id: rstHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.resetFocus()
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 1
+                        color: Theme.rim
+                    }
+
+                    // Minimal Tasks Checklist
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Text {
+                            text: "Tasks"
+                            color: Theme.text
+                            font.family: Theme.fontSans
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+                        Text {
+                            text: win.doneTaskCount + "/" + win.tasks.length
+                            color: Theme.muted
+                            font.family: Theme.fontMono
+                            font.pixelSize: 10
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            visible: win.doneTaskCount > 0
+                            text: "Clear"
+                            color: clrDoneHov.hovered ? Theme.text : Theme.muted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            HoverHandler { id: clrDoneHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.clearDoneTasks()
+                            }
+                        }
+                    }
+
+                    // Minimal inline task input
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 4
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 6
-
-                            Text {
-                                text: "Notes"
-                                color: Theme.text
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                            }
-
-                            Text {
-                                readonly property int words: notesEdit.text.trim().length === 0 ? 0 : notesEdit.text.trim().split(/\s+/).length
-                                readonly property int lines: notesEdit.text.length === 0 ? 0 : notesEdit.text.split("\n").length
-                                text: words + "w · " + lines + "L"
-                                color: Theme.muted
-                                font.family: Theme.fontMono
-                                font.pixelSize: 10
+                            TextInput {
+                                id: taskInput
                                 Layout.fillWidth: true
-                            }
-
-                            // Copy All
-                            Rectangle {
-                                implicitWidth: copyLbl.implicitWidth + 16
-                                implicitHeight: 24
-                                radius: Math.max(5, Theme.radius - 4)
-                                color: win._copiedBadge ? Theme.okSoft : (copyHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft)
-                                border.width: 1
-                                border.color: win._copiedBadge ? Theme.ok : Theme.rim
-
+                                Layout.preferredHeight: 24
+                                verticalAlignment: TextInput.AlignVCenter
+                                color: Theme.text
+                                selectionColor: Theme.accentSoft
+                                selectedTextColor: Theme.text
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                                clip: true
+                                Keys.onReturnPressed: win.addTask()
+                                Keys.onEscapePressed: win.shell.studioOpen = false
                                 Text {
-                                    id: copyLbl
-                                    anchors.centerIn: parent
-                                    text: win._copiedBadge ? "Copied" : "Copy All"
-                                    color: win._copiedBadge ? Theme.ok : Theme.text
+                                    visible: taskInput.text.length === 0
+                                    anchors { verticalCenter: parent.verticalCenter; left: parent.left }
+                                    text: "+ Add task..."
+                                    color: Theme.muted
                                     font.family: Theme.fontSans
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
+                                    font.pixelSize: 11
                                 }
-                                HoverHandler { id: copyHov; cursorShape: Qt.PointingHandCursor }
+                            }
+                            Text {
+                                visible: taskInput.text.trim().length > 0
+                                text: "↵"
+                                color: Theme.accent
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        Quickshell.execDetached([
-                                            "python3", "-c",
-                                            "import subprocess,sys; subprocess.run(['wl-copy'], input=sys.argv[1].encode('utf-8'))",
-                                            notesEdit.text
-                                        ]);
-                                        win._copiedBadge = true;
-                                        copiedResetTimer.restart();
+                                    onClicked: win.addTask()
+                                }
+                            }
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: taskInput.activeFocus ? Theme.accent : Theme.rim
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        ListView {
+                            id: taskList
+                            anchors.fill: parent
+                            spacing: 2
+                            clip: true
+                            model: win.tasks
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                required property int index
+                                readonly property bool isDone: Boolean(modelData && modelData.done)
+
+                                width: taskList.width
+                                height: 30
+                                radius: 7
+                                color: rowHov.hovered ? Theme.elevatedBg : "transparent"
+
+                                HoverHandler { id: rowHov }
+
+                                RowLayout {
+                                    anchors { fill: parent; leftMargin: 4; rightMargin: 4 }
+                                    spacing: 8
+
+                                    // Circular Spring Check
+                                    Rectangle {
+                                        Layout.preferredWidth: 16
+                                        Layout.preferredHeight: 16
+                                        radius: 8
+                                        color: isDone ? Theme.accent : "transparent"
+                                        border.width: 1.4
+                                        border.color: isDone ? Theme.accent : Theme.muted
+
+                                        Text {
+                                            visible: isDone
+                                            anchors.centerIn: parent
+                                            text: "✓"
+                                            color: Theme.accentFg
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 9
+                                            font.weight: Font.Bold
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: win.toggleTask(index)
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData ? (modelData.text || "") : ""
+                                        color: isDone ? Theme.muted : Theme.text
+                                        font.family: Theme.fontSans
+                                        font.pixelSize: 12
+                                        font.strikeout: isDone
+                                        elide: Text.ElideRight
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: win.toggleTask(index)
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: rowHov.hovered
+                                        Layout.preferredWidth: 18
+                                        Layout.preferredHeight: 18
+                                        radius: 5
+                                        color: delHov.hovered ? Theme.dangerSoft : "transparent"
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "×"
+                                            color: delHov.hovered ? Theme.crit : Theme.muted
+                                            font.family: Theme.fontSans
+                                            font.pixelSize: 13
+                                        }
+                                        HoverHandler { id: delHov; cursorShape: Qt.PointingHandCursor }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: win.removeTask(index)
+                                        }
                                     }
                                 }
                             }
+                        }
 
-                            // Clear Notes (2-step safe guard when non-empty)
-                            Rectangle {
-                                implicitWidth: clrNotesLbl.implicitWidth + 16
-                                implicitHeight: 24
-                                radius: Math.max(5, Theme.radius - 4)
-                                color: win._confirmClearNotes ? Theme.dangerSoft : (clrHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft)
-                                border.width: 1
-                                border.color: win._confirmClearNotes ? Theme.crit : Theme.rim
-                                opacity: notesEdit.text.length > 0 ? 1.0 : 0.45
+                        Text {
+                            visible: win.tasks.length === 0
+                            anchors.centerIn: parent
+                            text: "No tasks yet"
+                            color: Theme.muted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+            }
 
-                                Text {
-                                    id: clrNotesLbl
-                                    anchors.centerIn: parent
-                                    text: win._confirmClearNotes ? "Confirm?" : "Clear"
-                                    color: win._confirmClearNotes ? Theme.crit : Theme.muted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
+            // 1px vertical hairline divider
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.fillHeight: true
+                color: Theme.rim
+            }
+
+            // Right Spacious Writing Sheet
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                ColumnLayout {
+                    anchors { fill: parent; margins: 22 }
+                    spacing: 12
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+
+                        Text {
+                            text: "Folio"
+                            color: Theme.text
+                            font.family: Theme.fontSans
+                            font.pixelSize: 16
+                            font.weight: Font.Bold
+                        }
+
+                        Text {
+                            readonly property int words: notesEdit.text.trim().length === 0 ? 0 : notesEdit.text.trim().split(/\s+/).length
+                            readonly property int lines: notesEdit.text.length === 0 ? 0 : notesEdit.text.split("\n").length
+                            readonly property string saveLbl: win._notesSaving ? "Saving…" : (win._notesDirty ? "Editing" : "Saved")
+                            text: words + " words · " + lines + " lines · " + saveLbl
+                            color: Theme.muted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 11
+                            Layout.fillWidth: true
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: copyLbl.implicitWidth + 18
+                            Layout.preferredHeight: 26
+                            radius: 7
+                            color: win._copiedBadge ? Theme.okSoft : (copyHov.hovered ? Theme.elevatedBg : Theme.glassBg)
+                            border.width: 1
+                            border.color: win._copiedBadge ? Theme.ok : Theme.rim
+                            Text {
+                                id: copyLbl
+                                anchors.centerIn: parent
+                                text: win._copiedBadge ? "Copied" : "Copy"
+                                color: win._copiedBadge ? Theme.ok : Theme.text
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+                            HoverHandler { id: copyHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    Quickshell.execDetached([
+                                        "python3", "-c",
+                                        "import subprocess,sys; subprocess.run(['wl-copy'], input=sys.argv[1].encode('utf-8'))",
+                                        notesEdit.text
+                                    ]);
+                                    win._copiedBadge = true;
+                                    copiedResetTimer.restart();
                                 }
-                                HoverHandler { id: clrHov; cursorShape: Qt.PointingHandCursor }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    enabled: notesEdit.text.length > 0
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (!win._confirmClearNotes) {
-                                            win._confirmClearNotes = true;
-                                            clearConfirmTimer.restart();
-                                        } else {
-                                            win._confirmClearNotes = false;
-                                            clearConfirmTimer.stop();
-                                            notesEdit.text = "";
-                                            win.saveNotesNow();
-                                        }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: clrNotesLbl.implicitWidth + 18
+                            Layout.preferredHeight: 26
+                            radius: 7
+                            color: win._confirmClearNotes ? Theme.dangerSoft : (clrHov.hovered ? Theme.elevatedBg : Theme.glassBg)
+                            border.width: 1
+                            border.color: win._confirmClearNotes ? Theme.crit : Theme.rim
+                            opacity: notesEdit.text.length > 0 ? 1.0 : 0.45
+                            Text {
+                                id: clrNotesLbl
+                                anchors.centerIn: parent
+                                text: win._confirmClearNotes ? "Confirm?" : "Clear"
+                                color: win._confirmClearNotes ? Theme.crit : Theme.muted
+                                font.family: Theme.fontSans
+                                font.pixelSize: 11
+                                font.weight: Font.Medium
+                            }
+                            HoverHandler { id: clrHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: notesEdit.text.length > 0
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (!win._confirmClearNotes) {
+                                        win._confirmClearNotes = true;
+                                        clearConfirmTimer.restart();
+                                    } else {
+                                        win._confirmClearNotes = false;
+                                        clearConfirmTimer.stop();
+                                        notesEdit.text = "";
+                                        win.saveNotesNow();
                                     }
                                 }
                             }
                         }
 
                         Rectangle {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            radius: Math.max(6, Theme.radius - 3)
-                            color: Theme.surfaceSoft
-                            border.width: 1
-                            border.color: notesEdit.activeFocus ? Theme.accent : Theme.rim
-
-                            Flickable {
-                                id: notesFlick
-                                anchors { fill: parent; margins: 10 }
-                                contentWidth: width
-                                contentHeight: Math.max(height, notesEdit.paintedHeight)
-                                clip: true
-
-                                TextEdit {
-                                    id: notesEdit
-                                    width: notesFlick.width
-                                    height: Math.max(notesFlick.height, paintedHeight)
-                                    wrapMode: TextEdit.Wrap
-                                    selectByMouse: true
-                                    color: Theme.text
-                                    selectionColor: Theme.accentSoft
-                                    selectedTextColor: Theme.text
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 12
-                                    onTextChanged: {
-                                        if (!win._notesInitializing) {
-                                            win._notesDirty = true;
-                                            notesSaveTimer.restart();
-                                        }
-                                    }
-                                    onCursorRectangleChanged: {
-                                        const r = cursorRectangle;
-                                        if (r.y < notesFlick.contentY) {
-                                            notesFlick.contentY = r.y;
-                                        } else if (r.y + r.height > notesFlick.contentY + notesFlick.height) {
-                                            notesFlick.contentY = r.y + r.height - notesFlick.height;
-                                        }
-                                    }
-                                    Keys.onEscapePressed: win.shell.studioOpen = false
-                                }
-
-                                Text {
-                                    visible: notesEdit.text.length === 0
-                                    text: "# Markdown Scratchpad\nAuto-saves to ~/.local/share/mondlicht/notes.md"
-                                    color: Theme.muted
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 12
-                                    wrapMode: Text.Wrap
-                                    width: parent.width
-                                }
+                            Layout.preferredWidth: 26
+                            Layout.preferredHeight: 26
+                            radius: 7
+                            color: closeHov.hovered ? Theme.elevatedBg : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✕"
+                                color: Theme.muted
+                                font.family: Theme.fontSans
+                                font.pixelSize: 12
+                            }
+                            HoverHandler { id: closeHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.shell.studioOpen = false
                             }
                         }
                     }
-                }
 
-                // Right Column: Eclipse Focus Timer + Tasks Checklist
-                ColumnLayout {
-                    Layout.fillHeight: true
-                    Layout.preferredWidth: 344
-                    Layout.minimumWidth: 310
-                    spacing: 12
-
-                    // Eclipse Focus Timer Card
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: 164
-                        radius: Theme.radius
-                        color: Theme.glassBg
-                        border.width: 1
-                        border.color: win.focusRunning ? Theme.accent : Theme.rim
-
-                        RowLayout {
-                            anchors { fill: parent; margins: 12 }
-                            spacing: 14
-
-                            // Interactive Circular Eclipse Progress Ring
-                            Item {
-                                Layout.preferredWidth: 118
-                                Layout.preferredHeight: 118
-                                Layout.alignment: Qt.AlignVCenter
-
-                                Canvas {
-                                    id: eclipseCanvas
-                                    anchors.fill: parent
-                                    onPaint: {
-                                        const ctx = getContext("2d");
-                                        ctx.reset();
-                                        const cx = width / 2;
-                                        const cy = height / 2;
-                                        const r = Math.min(cx, cy) - 9;
-                                        const startA = -Math.PI / 2;
-                                        const done = (win.focusRemainingSec === 0);
-                                        const prog = done ? 1.0 : win.focusProgress;
-                                        const endA = startA + Math.PI * 2 * prog;
-
-                                        // Track ring
-                                        ctx.beginPath();
-                                        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                                        ctx.lineWidth = 7;
-                                        ctx.strokeStyle = String(Theme.trackBg);
-                                        ctx.stroke();
-
-                                        // Active progress arc
-                                        if (prog > 0.002) {
-                                            const arcCol = done ? Theme.ok : (win.focusRunning ? Theme.accent : Theme.secondary);
-                                            ctx.beginPath();
-                                            ctx.arc(cx, cy, r, startA, endA);
-                                            ctx.lineWidth = 7;
-                                            ctx.lineCap = "round";
-                                            ctx.strokeStyle = String(arcCol);
-                                            ctx.stroke();
-
-                                            // Eclipse corona dot at arc head
-                                            const hx = cx + Math.cos(endA) * r;
-                                            const hy = cy + Math.sin(endA) * r;
-                                            ctx.beginPath();
-                                            ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
-                                            ctx.fillStyle = String(Qt.rgba(arcCol.r, arcCol.g, arcCol.b, 0.32));
-                                            ctx.fill();
-
-                                            ctx.beginPath();
-                                            ctx.arc(hx, hy, 3, 0, Math.PI * 2);
-                                            ctx.fillStyle = String(arcCol);
-                                            ctx.fill();
-                                        }
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 1
-                                    Text {
-                                        Layout.alignment: Qt.AlignHCenter
-                                        text: win.fmtClock(win.focusRemainingSec)
-                                        color: Theme.text
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 20
-                                        font.weight: Font.Bold
-                                    }
-                                    Text {
-                                        Layout.alignment: Qt.AlignHCenter
-                                        text: win.focusRemainingSec === 0 ? "DONE" : (win.focusRunning ? "FOCUS" : "PAUSED")
-                                        color: win.focusRemainingSec === 0 ? Theme.ok : (win.focusRunning ? Theme.accent : Theme.muted)
-                                        font.family: Theme.fontMono
-                                        font.pixelSize: 9
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: win.toggleFocus()
-                                }
-                            }
-
-                            // Session Label, Presets, Controls
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                spacing: 8
-
-                                // Editable Focus Session Label
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 28
-                                    radius: Math.max(5, Theme.radius - 4)
-                                    color: Theme.surfaceSoft
-                                    border.width: 1
-                                    border.color: focusLabelInput.activeFocus ? Theme.accent : Theme.rim
-
-                                    TextInput {
-                                        id: focusLabelInput
-                                        anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
-                                        verticalAlignment: TextInput.AlignVCenter
-                                        color: Theme.text
-                                        selectionColor: Theme.accentSoft
-                                        selectedTextColor: Theme.text
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 11
-                                        font.weight: Font.DemiBold
-                                        clip: true
-                                        onTextEdited: win.setFocusState(undefined, undefined, undefined, text)
-                                        Keys.onReturnPressed: frame.forceActiveFocus()
-                                        Keys.onEscapePressed: win.shell.studioOpen = false
-                                    }
-
-                                    Text {
-                                        visible: focusLabelInput.text.length === 0
-                                        anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 8 }
-                                        text: "Focus session label..."
-                                        color: Theme.muted
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 11
-                                    }
-                                }
-
-                                // Preset Pills (15m / 25m / 50m)
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
-
-                                    Repeater {
-                                        model: [
-                                            { label: "15m", secs: 900 },
-                                            { label: "25m", secs: 1500 },
-                                            { label: "50m", secs: 3000 }
-                                        ]
-                                        Rectangle {
-                                            required property var modelData
-                                            readonly property bool active: win.focusTotalSec === modelData.secs
-                                            Layout.fillWidth: true
-                                            height: 26
-                                            radius: Math.max(5, Theme.radius - 4)
-                                            color: active ? Theme.accentSoft : (preHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft)
-                                            border.width: 1
-                                            border.color: active ? Theme.accent : Theme.rim
-
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: modelData.label
-                                                color: active ? Theme.accent : Theme.text
-                                                font.family: Theme.fontMono
-                                                font.pixelSize: 11
-                                                font.weight: active ? Font.Bold : Font.Medium
-                                            }
-                                            HoverHandler { id: preHov; cursorShape: Qt.PointingHandCursor }
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: win.selectPreset(modelData.secs)
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Start/Pause + Reset
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 6
-
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        height: 30
-                                        radius: Math.max(6, Theme.radius - 3)
-                                        color: startHov.hovered ? Theme.secondary : Theme.accent
-                                        border.width: 1
-                                        border.color: Theme.accent
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: win.focusRunning ? "Pause" : (win.focusRemainingSec === 0 ? "Restart" : "Start")
-                                            color: Theme.accentFg
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 11
-                                            font.weight: Font.Bold
-                                        }
-                                        HoverHandler { id: startHov; cursorShape: Qt.PointingHandCursor }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: win.toggleFocus()
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        implicitWidth: 60
-                                        height: 30
-                                        radius: Math.max(6, Theme.radius - 3)
-                                        color: rstHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft
-                                        border.width: 1
-                                        border.color: Theme.rim
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "Reset"
-                                            color: Theme.text
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 11
-                                            font.weight: Font.DemiBold
-                                        }
-                                        HoverHandler { id: rstHov; cursorShape: Qt.PointingHandCursor }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: win.resetFocus()
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        Layout.preferredHeight: 1
+                        color: Theme.rim
                     }
 
-                    // Tasks Checklist Card
-                    Rectangle {
+                    Flickable {
+                        id: notesFlick
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: Theme.radius
-                        color: Theme.glassBg
-                        border.width: 1
-                        border.color: Theme.rim
+                        contentWidth: width
+                        contentHeight: Math.max(height, notesEdit.paintedHeight)
+                        clip: true
 
-                        ColumnLayout {
-                            anchors { fill: parent; margins: 12 }
-                            spacing: 8
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 6
-
-                                Text {
-                                    text: "Tasks"
-                                    color: Theme.text
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
-                                }
-
-                                Text {
-                                    text: win.doneTaskCount + "/" + win.tasks.length
-                                    color: Theme.muted
-                                    font.family: Theme.fontMono
-                                    font.pixelSize: 10
-                                    Layout.fillWidth: true
-                                }
-
-                                Rectangle {
-                                    visible: win.doneTaskCount > 0
-                                    implicitWidth: clrDoneLbl.implicitWidth + 14
-                                    implicitHeight: 22
-                                    radius: Math.max(5, Theme.radius - 4)
-                                    color: clrDoneHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft
-                                    border.width: 1
-                                    border.color: Theme.rim
-
-                                    Text {
-                                        id: clrDoneLbl
-                                        anchors.centerIn: parent
-                                        text: "Clear Done"
-                                        color: Theme.muted
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 10
-                                        font.weight: Font.DemiBold
-                                    }
-                                    HoverHandler { id: clrDoneHov; cursorShape: Qt.PointingHandCursor }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: win.clearDoneTasks()
-                                    }
+                        TextEdit {
+                            id: notesEdit
+                            width: notesFlick.width
+                            height: Math.max(notesFlick.height, paintedHeight)
+                            wrapMode: TextEdit.Wrap
+                            selectByMouse: true
+                            color: Theme.text
+                            selectionColor: Theme.accentSoft
+                            selectedTextColor: Theme.text
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            onTextChanged: {
+                                if (!win._notesInitializing) {
+                                    win._notesDirty = true;
+                                    notesSaveTimer.restart();
                                 }
                             }
-
-                            // Quick-Add Input
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 6
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 30
-                                    radius: Math.max(6, Theme.radius - 3)
-                                    color: Theme.surfaceSoft
-                                    border.width: 1
-                                    border.color: taskInput.activeFocus ? Theme.accent : Theme.rim
-
-                                    TextInput {
-                                        id: taskInput
-                                        anchors { fill: parent; leftMargin: 9; rightMargin: 9 }
-                                        verticalAlignment: TextInput.AlignVCenter
-                                        color: Theme.text
-                                        selectionColor: Theme.accentSoft
-                                        selectedTextColor: Theme.text
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 11
-                                        clip: true
-                                        Keys.onReturnPressed: win.addTask()
-                                        Keys.onEscapePressed: win.shell.studioOpen = false
-                                    }
-
-                                    Text {
-                                        visible: taskInput.text.length === 0
-                                        anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 9 }
-                                        text: "Add task (Enter)..."
-                                        color: Theme.muted
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 11
-                                    }
-                                }
-
-                                Rectangle {
-                                    width: 30; height: 30
-                                    radius: Math.max(6, Theme.radius - 3)
-                                    color: addHov.hovered ? Theme.secondary : Theme.accent
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "+"
-                                        color: Theme.accentFg
-                                        font.family: Theme.fontSans
-                                        font.pixelSize: 15
-                                        font.weight: Font.Bold
-                                    }
-                                    HoverHandler { id: addHov; cursorShape: Qt.PointingHandCursor }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: win.addTask()
-                                    }
+                            onCursorRectangleChanged: {
+                                const r = cursorRectangle;
+                                if (r.y < notesFlick.contentY) {
+                                    notesFlick.contentY = r.y;
+                                } else if (r.y + r.height > notesFlick.contentY + notesFlick.height) {
+                                    notesFlick.contentY = r.y + r.height - notesFlick.height;
                                 }
                             }
+                            Keys.onEscapePressed: win.shell.studioOpen = false
+                        }
 
-                            // Task List
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-
-                                ListView {
-                                    id: taskList
-                                    anchors.fill: parent
-                                    spacing: 5
-                                    clip: true
-                                    model: win.tasks
-
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        required property int index
-                                        readonly property bool isDone: Boolean(modelData && modelData.done)
-                                        readonly property bool isFocus: modelData && modelData.priority === "focus"
-
-                                        width: taskList.width
-                                        height: 34
-                                        radius: Math.max(5, Theme.radius - 4)
-                                        color: rowHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft
-                                        border.width: 1
-                                        border.color: isFocus && !isDone ? Theme.accent : Theme.rim
-
-                                        HoverHandler { id: rowHov }
-
-                                        RowLayout {
-                                            anchors { fill: parent; leftMargin: 8; rightMargin: 6 }
-                                            spacing: 8
-
-                                            // Checkbox with SpringAnimation check fill
-                                            Rectangle {
-                                                width: 18; height: 18
-                                                radius: Math.max(4, Theme.radius - 6)
-                                                color: Theme.trackBg
-                                                border.width: 1
-                                                border.color: isDone ? Theme.accent : Theme.rim
-
-                                                Rectangle {
-                                                    anchors.centerIn: parent
-                                                    width: 16; height: 16
-                                                    radius: Math.max(3, Theme.radius - 7)
-                                                    color: Theme.accent
-                                                    scale: isDone ? 1.0 : 0.0
-                                                    opacity: isDone ? 1.0 : 0.0
-
-                                                    Behavior on scale {
-                                                        SpringAnimation { spring: 4.2; damping: 0.30 }
-                                                    }
-                                                    Behavior on opacity {
-                                                        NumberAnimation { duration: 110 }
-                                                    }
-
-                                                    Text {
-                                                        anchors.centerIn: parent
-                                                        text: "✓"
-                                                        color: Theme.accentFg
-                                                        font.family: Theme.fontSans
-                                                        font.pixelSize: 10
-                                                        font.weight: Font.Bold
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: win.toggleTask(index)
-                                                }
-                                            }
-
-                                            // Task text
-                                            Text {
-                                                Layout.fillWidth: true
-                                                text: modelData ? (modelData.text || "") : ""
-                                                color: isDone ? Theme.muted : Theme.text
-                                                font.family: Theme.fontSans
-                                                font.pixelSize: 11
-                                                font.strikeout: isDone
-                                                elide: Text.ElideRight
-
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: win.toggleTask(index)
-                                                }
-                                            }
-
-                                            // Priority cycle pill (Normal / Focus)
-                                            Rectangle {
-                                                implicitWidth: prioLbl.implicitWidth + 12
-                                                height: 20
-                                                radius: 10
-                                                color: isFocus ? Theme.accentSoft : Theme.trackBg
-                                                border.width: 1
-                                                border.color: isFocus ? Theme.accent : Theme.rim
-
-                                                Text {
-                                                    id: prioLbl
-                                                    anchors.centerIn: parent
-                                                    text: isFocus ? "Focus" : "Normal"
-                                                    color: isFocus ? Theme.accent : Theme.muted
-                                                    font.family: Theme.fontSans
-                                                    font.pixelSize: 9
-                                                    font.weight: Font.DemiBold
-                                                }
-
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: win.cycleTaskPriority(index)
-                                                }
-                                            }
-
-                                            // Delete button
-                                            Rectangle {
-                                                width: 20; height: 20
-                                                radius: 5
-                                                color: delHov.hovered ? Theme.dangerSoft : "transparent"
-                                                Text {
-                                                    anchors.centerIn: parent
-                                                    text: "×"
-                                                    color: delHov.hovered ? Theme.crit : Theme.muted
-                                                    font.family: Theme.fontSans
-                                                    font.pixelSize: 13
-                                                }
-                                                HoverHandler { id: delHov; cursorShape: Qt.PointingHandCursor }
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: win.removeTask(index)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    visible: win.tasks.length === 0
-                                    anchors.centerIn: parent
-                                    text: "No tasks yet — add one above"
-                                    color: Theme.muted
-                                    font.family: Theme.fontSans
-                                    font.pixelSize: 11
-                                }
-                            }
+                        Text {
+                            visible: notesEdit.text.length === 0
+                            text: "Start writing notes...\nAuto-saves to ~/.local/share/mondlicht/notes.md"
+                            color: Theme.muted
+                            font.family: Theme.fontSans
+                            font.pixelSize: 13
+                            wrapMode: Text.Wrap
+                            width: parent.width
                         }
                     }
                 }

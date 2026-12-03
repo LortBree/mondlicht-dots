@@ -39,7 +39,7 @@ output_path = "~/.config/brave-mondlicht-theme/manifest.json"
 
 [templates.kde_colors]
 input_path = "~/.config/matugen/templates-light/kde-colors.colors"
-output_path = "~/.local/share/color-schemes/Mondlicht.colors"
+output_path = "~/.local/share/color-schemes/SunGaze.colors"
 
 [templates.kdeglobals]
 input_path = "~/.config/matugen/templates-light/kdeglobals"
@@ -47,4 +47,4 @@ output_path = "~/.config/kdeglobals"
 
 [templates.qt5ct]
 input_path = "~/.config/matugen/templates-light/qt-colors.conf"
-output_path = "~/.config/qt5ct/colors/Mondlicht.conf"
+output_path = "~/.config/qt5ct/colors/SunGaze.conf"

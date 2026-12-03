@@ -3,6 +3,7 @@ import QtQuick.Layouts
 import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Io
 
 PanelWindow {
     id: win
@@ -22,24 +23,54 @@ PanelWindow {
     WlrLayershell.namespace: "obsidian-desktop-icons"
 
     readonly property string desktopDir: Quickshell.env("HOME") + "/Desktop"
+    readonly property string posPath: Quickshell.env("HOME") + "/.local/share/mondlicht/desktop-positions.json"
+
     property string selectedPath: ""
     property bool ctxOpen: false
     property string ctxPath: ""
     property string ctxName: ""
+    property string ctxFileName: ""
     property bool ctxIsDir: false
     property real ctxX: 90
     property real ctxY: 90
 
+    property var iconPositions: ({})
+    property int posRev: 0
+    property string draggingFile: ""
+
     readonly property int cellW: ShellConfig.desktopIconSize === "compact" ? 76 : (ShellConfig.desktopIconSize === "large" ? 106 : 90)
     readonly property int cellH: ShellConfig.desktopIconSize === "compact" ? 82 : (ShellConfig.desktopIconSize === "large" ? 112 : 96)
     readonly property int iconPx: ShellConfig.desktopIconSize === "compact" ? 34 : (ShellConfig.desktopIconSize === "large" ? 50 : 42)
+    readonly property var slotMap: win.computeSlotMap()
 
     mask: Region {
-        item: win.ctxOpen ? fullArea : iconsHit
+        item: (win.ctxOpen || win.draggingFile.length > 0) ? fullArea : iconsHit
     }
 
     Component.onCompleted: {
         Quickshell.execDetached(["mkdir", "-p", win.desktopDir]);
+    }
+
+    Process {
+        id: posSaveProc
+    }
+
+    FileView {
+        id: posFile
+        path: win.posPath
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const parsed = JSON.parse(text());
+                if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                    win.iconPositions = parsed;
+                    win.posRev++;
+                }
+            } catch (e) {
+                // Ignore partial writes
+            }
+        }
     }
 
     FolderListModel {
@@ -48,6 +79,99 @@ PanelWindow {
         showDirsFirst: true
         showDotAndDotDot: false
         showHidden: false
+    }
+
+    function gridCols() {
+        return Math.max(1, Math.floor(iconsCanvas.width / win.cellW));
+    }
+
+    function gridRows() {
+        return Math.max(1, Math.floor(iconsCanvas.height / win.cellH));
+    }
+
+    function computeSlotMap() {
+        void win.posRev;
+        const count = folderModel.count;
+        const maxCols = win.gridCols();
+        const maxRows = win.gridRows();
+        const used = {};
+        const result = {};
+
+        for (let i = 0; i < count; i++) {
+            const name = folderModel.get(i, "fileName");
+            if (!name) continue;
+            const saved = win.iconPositions[name];
+            if (saved && saved.col !== undefined && saved.row !== undefined) {
+                const c = Math.max(0, Math.min(maxCols - 1, Math.round(Number(saved.col))));
+                const r = Math.max(0, Math.min(maxRows - 1, Math.round(Number(saved.row))));
+                const key = c + "," + r;
+                if (!used[key]) {
+                    used[key] = name;
+                    result[name] = { col: c, row: r };
+                }
+            }
+        }
+
+        for (let i = 0; i < count; i++) {
+            const name = folderModel.get(i, "fileName");
+            if (!name || result[name]) continue;
+            let placed = false;
+            for (let c = 0; c < maxCols && !placed; c++) {
+                for (let r = 0; r < maxRows && !placed; r++) {
+                    const key = c + "," + r;
+                    if (!used[key]) {
+                        used[key] = name;
+                        result[name] = { col: c, row: r };
+                        placed = true;
+                    }
+                }
+            }
+            if (!placed) result[name] = { col: 0, row: 0 };
+        }
+        return result;
+    }
+
+    function savePositions() {
+        posSaveProc.exec([
+            "python3", "-c",
+            "import os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); f=p+'.tmp'; open(f,'w',encoding='utf-8').write(sys.argv[2]+'\\n'); os.replace(f,p)",
+            win.posPath,
+            JSON.stringify(win.iconPositions, null, 2)
+        ]);
+    }
+
+    function moveTileToSlot(fileName, targetCol, targetRow) {
+        const maxCols = win.gridCols();
+        const maxRows = win.gridRows();
+        const c = Math.max(0, Math.min(maxCols - 1, targetCol));
+        const r = Math.max(0, Math.min(maxRows - 1, targetRow));
+        const oldSlot = win.slotMap[fileName] || { col: c, row: r };
+        if (oldSlot.col === c && oldSlot.row === r) return;
+
+        let occupant = "";
+        const keys = Object.keys(win.slotMap);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (k !== fileName && win.slotMap[k].col === c && win.slotMap[k].row === r) {
+                occupant = k;
+                break;
+            }
+        }
+
+        const next = Object.assign({}, win.iconPositions);
+        if (occupant) {
+            next[occupant] = { col: oldSlot.col, row: oldSlot.row };
+        }
+        next[fileName] = { col: c, row: r };
+        win.iconPositions = next;
+        win.posRev++;
+        win.savePositions();
+    }
+
+    function autoArrange() {
+        win.iconPositions = ({});
+        win.posRev++;
+        win.savePositions();
     }
 
     function isImageFile(name) {
@@ -82,9 +206,9 @@ PanelWindow {
         return Quickshell.iconPath("text-x-generic", true);
     }
 
-    function openItem(path, name) {
+    function openItem(path, rawName) {
         if (!path) return;
-        if ((name || "").toLowerCase().endsWith(".desktop")) {
+        if ((rawName || path).toLowerCase().endsWith(".desktop")) {
             Quickshell.execDetached(["gio", "launch", path]);
         } else {
             Quickshell.execDetached(["xdg-open", path]);
@@ -109,51 +233,56 @@ PanelWindow {
             onClicked: win.ctxOpen = false
         }
 
-        // Strict bounding hit region over the left-zone grid only (zero-size when empty)
+        // Hit region mirrors iconsCanvas whenever desktop has items
         Item {
             id: iconsHit
-            x: iconsContainer.x
-            y: iconsContainer.y
-            width: folderModel.count > 0 ? iconsContainer.width : 0
-            height: folderModel.count > 0 ? iconsContainer.height : 0
+            x: iconsCanvas.x
+            y: iconsCanvas.y
+            width: folderModel.count > 0 ? iconsCanvas.width : 0
+            height: folderModel.count > 0 ? iconsCanvas.height : 0
         }
 
         Item {
-            id: iconsContainer
+            id: iconsCanvas
             x: 70
-            y: 62
-            width: Math.min(460, Math.max(220, win.width * 0.34))
-            height: Math.max(180, win.height - 154)
+            y: 60
+            width: Math.max(220, win.width - 140)
+            height: Math.max(180, win.height - 150)
 
-            GridView {
-                id: iconsGrid
-                anchors.fill: parent
-                clip: true
-                flow: GridView.FlowTopToBottom
-                cellWidth: win.cellW
-                cellHeight: win.cellH
+            Repeater {
                 model: folderModel
 
-                delegate: Item {
+                Item {
                     id: tile
                     required property string fileName
                     required property string filePath
                     required property url fileUrl
                     required property bool fileIsDir
 
-                    width: iconsGrid.cellWidth
-                    height: iconsGrid.cellHeight
-
+                    readonly property var targetSlot: win.slotMap[fileName] || { col: 0, row: 0 }
+                    readonly property bool isDragging: win.draggingFile === fileName
                     readonly property bool isSelected: win.selectedPath === filePath
                     readonly property bool isImg: !fileIsDir && win.isImageFile(fileName)
+
+                    width: win.cellW
+                    height: win.cellH
+                    z: isDragging ? 50 : 1
+                    scale: isDragging ? 1.06 : 1.0
+
+                    x: targetSlot.col * win.cellW
+                    y: targetSlot.row * win.cellH
+
+                    Behavior on x { enabled: !tile.isDragging; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on y { enabled: !tile.isDragging; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    Behavior on scale { SpringAnimation { spring: 4.0; damping: 0.28 } }
 
                     Rectangle {
                         anchors.fill: parent
                         anchors.margins: 4
                         radius: Math.min(12, ShellConfig.cornerRadius)
-                        color: tile.isSelected ? Theme.accentSoft : (tileHov.hovered ? Theme.subtleBg : "transparent")
-                        border.width: tile.isSelected || tileHov.hovered ? 1 : 0
-                        border.color: tile.isSelected ? Theme.accent : Theme.rim
+                        color: tile.isSelected || tile.isDragging ? Theme.accentSoft : (tileHov.hovered ? Theme.subtleBg : "transparent")
+                        border.width: (tile.isSelected || tile.isDragging || tileHov.hovered) ? 1 : 0
+                        border.color: (tile.isSelected || tile.isDragging) ? Theme.accent : Theme.rim
                         Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 130 } }
 
                         ColumnLayout {
@@ -203,8 +332,8 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 radius: 5
-                                color: tile.isSelected || tileHov.hovered ? "transparent" : Theme.backdropBg
-                                opacity: tile.isSelected || tileHov.hovered ? 1.0 : 0.72
+                                color: (tile.isSelected || tile.isDragging || tileHov.hovered) ? "transparent" : Theme.backdropBg
+                                opacity: (tile.isSelected || tile.isDragging || tileHov.hovered) ? 1.0 : 0.72
 
                                 Text {
                                     anchors {
@@ -230,18 +359,63 @@ PanelWindow {
 
                         HoverHandler {
                             id: tileHov
-                            cursorShape: Qt.PointingHandCursor
+                            cursorShape: tile.isDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                         }
 
                         MouseArea {
+                            id: dragArea
                             anchors.fill: parent
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: function(mouse) {
+                            cursorShape: tile.isDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                            preventStealing: tile.isDragging
+
+                            property real pressGlobalX: 0
+                            property real pressGlobalY: 0
+                            property real startTileX: 0
+                            property real startTileY: 0
+                            property bool didDrag: false
+
+                            onPressed: function(mouse) {
                                 win.selectedPath = tile.filePath;
-                                if (mouse.button === Qt.RightButton) {
+                                if (mouse.button === Qt.LeftButton) {
+                                    const g = dragArea.mapToItem(iconsCanvas, mouse.x, mouse.y);
+                                    pressGlobalX = g.x;
+                                    pressGlobalY = g.y;
+                                    startTileX = tile.x;
+                                    startTileY = tile.y;
+                                    didDrag = false;
+                                }
+                            }
+
+                            onPositionChanged: function(mouse) {
+                                if (!(mouse.buttons & Qt.LeftButton)) return;
+                                const g = dragArea.mapToItem(iconsCanvas, mouse.x, mouse.y);
+                                const dx = g.x - pressGlobalX;
+                                const dy = g.y - pressGlobalY;
+                                if (!didDrag && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+                                    didDrag = true;
+                                    win.ctxOpen = false;
+                                    win.draggingFile = tile.fileName;
+                                }
+                                if (didDrag) {
+                                    tile.x = Math.max(0, Math.min(iconsCanvas.width - tile.width, startTileX + dx));
+                                    tile.y = Math.max(0, Math.min(iconsCanvas.height - tile.height, startTileY + dy));
+                                }
+                            }
+
+                            onReleased: function(mouse) {
+                                if (didDrag) {
+                                    const dropCol = Math.round(tile.x / win.cellW);
+                                    const dropRow = Math.round(tile.y / win.cellH);
+                                    win.draggingFile = "";
+                                    didDrag = false;
+                                    win.moveTileToSlot(tile.fileName, dropCol, dropRow);
+                                    tile.x = Qt.binding(function() { return tile.targetSlot.col * win.cellW; });
+                                    tile.y = Qt.binding(function() { return tile.targetSlot.row * win.cellH; });
+                                } else if (mouse.button === Qt.RightButton) {
                                     const pos = tile.mapToItem(fullArea, mouse.x, mouse.y);
                                     win.ctxPath = tile.filePath;
+                                    win.ctxFileName = tile.fileName;
                                     win.ctxName = win.displayLabelFor(tile.fileName);
                                     win.ctxIsDir = tile.fileIsDir;
                                     win.ctxX = pos.x;
@@ -251,8 +425,18 @@ PanelWindow {
                                     win.ctxOpen = false;
                                 }
                             }
+
+                            onCanceled: {
+                                if (didDrag) {
+                                    win.draggingFile = "";
+                                    didDrag = false;
+                                    tile.x = Qt.binding(function() { return tile.targetSlot.col * win.cellW; });
+                                    tile.y = Qt.binding(function() { return tile.targetSlot.row * win.cellH; });
+                                }
+                            }
+
                             onDoubleClicked: function(mouse) {
-                                if (mouse.button === Qt.LeftButton) {
+                                if (mouse.button === Qt.LeftButton && !didDrag) {
                                     win.ctxOpen = false;
                                     win.openItem(tile.filePath, tile.fileName);
                                 }
@@ -269,7 +453,7 @@ PanelWindow {
             visible: win.ctxOpen
             x: Math.max(12, Math.min(fullArea.width - width - 12, win.ctxX))
             y: Math.max(12, Math.min(fullArea.height - height - 12, win.ctxY))
-            width: 184
+            width: 192
             height: ctxCol.implicitHeight + 12
             radius: Math.min(14, ShellConfig.cornerRadius + 2)
             color: Theme.voidBg
@@ -325,7 +509,7 @@ PanelWindow {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            win.openItem(win.ctxPath, win.ctxName);
+                            win.openItem(win.ctxPath, win.ctxFileName);
                             win.ctxOpen = false;
                         }
                     }
@@ -371,6 +555,28 @@ PanelWindow {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             win.createNewFolder();
+                            win.ctxOpen = false;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 28
+                    radius: 7
+                    color: arrHov.hovered ? Theme.elevatedBg : "transparent"
+                    RowLayout {
+                        anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
+                        spacing: 8
+                        Text { text: "󰕰"; color: Theme.secondary; font.family: Theme.fontMono; font.pixelSize: 13 }
+                        Text { text: "Auto-Arrange Grid"; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: 11; Layout.fillWidth: true }
+                    }
+                    HoverHandler { id: arrHov; cursorShape: Qt.PointingHandCursor }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            win.autoArrange();
                             win.ctxOpen = false;
                         }
                     }

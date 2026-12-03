@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=inode/directory;all/allfiles;
+Actions=sendToDesktop;
+X-KDE-Priority=TopLevel
+
+[Desktop Action sendToDesktop]
+Name=Send to Desktop
+Icon=user-desktop
+Exec=sh -c 'mkdir -p "$HOME/Desktop"; for f in "$@"; do base="$(basename "$f")"; dst="$HOME/Desktop/$base"; [ "$(realpath -m "$f")" = "$(realpath -m "$dst")" ] && continue; ln -sfn "$f" "$dst"; done' _ %F

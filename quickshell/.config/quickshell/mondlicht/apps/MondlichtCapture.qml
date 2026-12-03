@@ -10,9 +10,9 @@ FloatingWindow {
     required property var shell
     required property var backend
 
-    title: "Mondlicht Capture"
-    implicitWidth: 740
-    implicitHeight: 500
+    title: "Aperture"
+    implicitWidth: 760
+    implicitHeight: 520
     minimumSize: Qt.size(640, 440)
     color: "transparent"
     visible: true
@@ -25,7 +25,7 @@ FloatingWindow {
     readonly property string screenshotsDir: homeDir + "/Pictures/Screenshots"
     readonly property string recordingsDir: homeDir + "/Videos/Recordings"
 
-    property string galleryMode: "screenshots" // "screenshots" | "recordings"
+    property string galleryMode: "screenshots"
     property var _pendingCmd: []
     property bool _copiedToast: false
 
@@ -72,6 +72,11 @@ FloatingWindow {
         }
         win._copiedToast = true;
         copiedTimer.restart();
+    }
+
+    function annotateShot(path) {
+        if (!path) return;
+        Quickshell.execDetached(["satty", "--filename", path, "--output-filename", path, "--copy-command", "wl-copy"]);
     }
 
     Timer {
@@ -129,70 +134,44 @@ FloatingWindow {
 
         Keys.onEscapePressed: win.shell.captureOpen = false
 
-        Rectangle {
-            anchors { top: parent.top; left: parent.left; right: parent.right; margins: 1 }
-            height: 28
-            radius: Math.max(2, Theme.radius - 1)
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.sheen }
-                GradientStop { position: 1.0; color: "transparent" }
-            }
-        }
-
         ColumnLayout {
-            anchors { fill: parent; margins: 16 }
-            spacing: 12
+            anchors { fill: parent; margins: 20 }
+            spacing: 14
 
-            // Header
+            // Single Clean Header: Title + Segmented Gallery Switcher + Close
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 10
+                spacing: 12
 
-                Rectangle {
-                    width: 28; height: 28
-                    radius: Math.max(6, Theme.radius - 3)
-                    color: Theme.accentSoft
-                    border.width: 1
-                    border.color: Theme.accent
-                    Text {
-                        anchors.centerIn: parent
-                        text: "󰄀"
-                        color: Theme.accent
-                        font.family: Theme.fontMono
-                        font.pixelSize: 14
-                    }
+                Text {
+                    text: "Aperture"
+                    color: Theme.text
+                    font.family: Theme.fontSans
+                    font.pixelSize: 16
+                    font.weight: Font.Bold
                 }
 
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    Text {
-                        text: "Mondlicht Capture"
-                        color: Theme.text
-                        font.family: Theme.fontSans
-                        font.pixelSize: 14
-                        font.weight: Font.Bold
-                    }
-                    Text {
-                        text: "Screenshots, Screen Recording & Recent Gallery"
-                        color: Theme.muted
-                        font.family: Theme.fontSans
-                        font.pixelSize: 10
-                    }
+                Text {
+                    text: folderModel.count + (win.galleryMode === "recordings" ? " recordings" : " shots")
+                    color: Theme.muted
+                    font.family: Theme.fontSans
+                    font.pixelSize: 11
                 }
+
+                Item { Layout.fillWidth: true }
 
                 Rectangle {
                     visible: win._copiedToast
-                    implicitWidth: copiedLbl.implicitWidth + 14
-                    implicitHeight: 22
-                    radius: 11
+                    Layout.preferredWidth: copiedLbl.implicitWidth + 16
+                    Layout.preferredHeight: 24
+                    radius: 12
                     color: Theme.okSoft
                     border.width: 1
                     border.color: Theme.ok
                     Text {
                         id: copiedLbl
                         anchors.centerIn: parent
-                        text: "Copied to Clipboard"
+                        text: "Copied"
                         color: Theme.ok
                         font.family: Theme.fontSans
                         font.pixelSize: 10
@@ -200,12 +179,57 @@ FloatingWindow {
                     }
                 }
 
+                // Segmented Screenshots | Recordings toggle
                 Rectangle {
-                    width: 28; height: 28
-                    radius: Math.max(6, Theme.radius - 3)
-                    color: closeHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft
+                    Layout.preferredWidth: toggleRow.implicitWidth + 6
+                    Layout.preferredHeight: 30
+                    radius: 8
+                    color: Theme.glassBg
                     border.width: 1
                     border.color: Theme.rim
+
+                    RowLayout {
+                        id: toggleRow
+                        anchors.centerIn: parent
+                        spacing: 3
+
+                        Repeater {
+                            model: [
+                                { id: "screenshots", label: "Screenshots" },
+                                { id: "recordings",  label: "Recordings" }
+                            ]
+                            Rectangle {
+                                required property var modelData
+                                readonly property bool active: win.galleryMode === modelData.id
+                                Layout.preferredWidth: tabLbl.implicitWidth + 18
+                                Layout.preferredHeight: 24
+                                radius: 6
+                                color: active ? Theme.accent : (tabHov.hovered ? Theme.elevatedBg : "transparent")
+                                Text {
+                                    id: tabLbl
+                                    anchors.centerIn: parent
+                                    text: modelData.label
+                                    color: active ? Theme.accentFg : Theme.muted
+                                    font.family: Theme.fontSans
+                                    font.pixelSize: 11
+                                    font.weight: active ? Font.DemiBold : Font.Medium
+                                }
+                                HoverHandler { id: tabHov; cursorShape: Qt.PointingHandCursor }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: win.galleryMode = modelData.id
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.preferredWidth: 26
+                    Layout.preferredHeight: 26
+                    radius: 7
+                    color: closeHov.hovered ? Theme.elevatedBg : "transparent"
                     Text {
                         anchors.centerIn: parent
                         text: "✕"
@@ -222,11 +246,11 @@ FloatingWindow {
                 }
             }
 
-            // Capture Action Bar
+            // Crisp Capture Controls Pill Bar (strict Layout sizing)
             Rectangle {
                 Layout.fillWidth: true
-                height: 52
-                radius: Theme.radius
+                Layout.preferredHeight: 48
+                radius: 12
                 color: Theme.glassBg
                 border.width: 1
                 border.color: Theme.rim
@@ -235,18 +259,17 @@ FloatingWindow {
                     anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
                     spacing: 8
 
-                    // Screenshot actions
                     Repeater {
                         model: [
-                            { icon: "󰩭", label: "Area Shot",   mode: "region", delay: 180,  primary: true },
-                            { icon: "󰍹", label: "Full Screen", mode: "full",   delay: 180,  primary: false },
-                            { icon: "󰔟", label: "3s Timer",    mode: "full",   delay: 3000, primary: false }
+                            { icon: "󰩭", label: "Area",       mode: "region", delay: 180,  primary: true },
+                            { icon: "󰍹", label: "Fullscreen", mode: "full",   delay: 180,  primary: false },
+                            { icon: "󰔟", label: "3s Timer",   mode: "full",   delay: 3000, primary: false }
                         ]
                         Rectangle {
                             required property var modelData
-                            implicitWidth: shotRow.implicitWidth + 18
-                            height: 34
-                            radius: Math.max(6, Theme.radius - 3)
+                            Layout.preferredWidth: shotRow.implicitWidth + 20
+                            Layout.preferredHeight: 32
+                            radius: 8
                             color: modelData.primary
                                 ? (sHov.hovered ? Theme.secondary : Theme.accent)
                                 : (sHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft)
@@ -271,17 +294,13 @@ FloatingWindow {
                                     font.weight: Font.DemiBold
                                 }
                             }
-
                             HoverHandler { id: sHov; cursorShape: Qt.PointingHandCursor }
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     if (modelData.delay >= 3000) {
-                                        Quickshell.execDetached([
-                                            "notify-send", "-t", "2600", "-a", "Mondlicht Capture",
-                                            "Fullscreen Shot in 3s", "Capturing display..."
-                                        ]);
+                                        Quickshell.execDetached(["notify-send", "-t", "2600", "-a", "Aperture", "Fullscreen Shot in 3s", "Capturing display..."]);
                                     }
                                     win.runHiddenCapture([win.screenshotBin, modelData.mode], modelData.delay);
                                 }
@@ -289,24 +308,22 @@ FloatingWindow {
                         }
                     }
 
-                    // Divider
                     Rectangle {
-                        width: 1
-                        height: 26
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 22
                         color: Theme.rim
                     }
 
-                    // Record Area / Record Screen (when idle)
                     Repeater {
                         model: win.recordingOn ? [] : [
-                            { icon: "󰑊", label: "Record Area",   mode: "region" },
-                            { icon: "󰕧", label: "Record Screen", mode: "full" }
+                            { icon: "󰑊", label: "Rec Area",   mode: "region" },
+                            { icon: "󰕧", label: "Rec Screen", mode: "full" }
                         ]
                         Rectangle {
                             required property var modelData
-                            implicitWidth: recRow.implicitWidth + 18
-                            height: 34
-                            radius: Math.max(6, Theme.radius - 3)
+                            Layout.preferredWidth: recRow.implicitWidth + 20
+                            Layout.preferredHeight: 32
+                            radius: 8
                             color: rHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft
                             border.width: 1
                             border.color: Theme.rim
@@ -329,7 +346,6 @@ FloatingWindow {
                                     font.weight: Font.DemiBold
                                 }
                             }
-
                             HoverHandler { id: rHov; cursorShape: Qt.PointingHandCursor }
                             MouseArea {
                                 anchors.fill: parent
@@ -342,12 +358,11 @@ FloatingWindow {
                         }
                     }
 
-                    // Live Pulsing Stop Recording button (when recordingOn)
                     Rectangle {
                         visible: win.recordingOn
-                        implicitWidth: stopRow.implicitWidth + 22
-                        height: 34
-                        radius: Math.max(6, Theme.radius - 3)
+                        Layout.preferredWidth: stopRow.implicitWidth + 22
+                        Layout.preferredHeight: 32
+                        radius: 8
                         color: stopHov.hovered ? Theme.crit : Theme.dangerSoft
                         border.width: 1
                         border.color: Theme.crit
@@ -356,9 +371,10 @@ FloatingWindow {
                             id: stopRow
                             anchors.centerIn: parent
                             spacing: 7
-
                             Rectangle {
-                                width: 8; height: 8; radius: 4
+                                Layout.preferredWidth: 8
+                                Layout.preferredHeight: 8
+                                radius: 4
                                 color: stopHov.hovered ? Theme.accentFg : Theme.crit
                                 SequentialAnimation on opacity {
                                     running: win.recordingOn
@@ -367,16 +383,14 @@ FloatingWindow {
                                     NumberAnimation { from: 0.25; to: 1.0; duration: 600; easing.type: Easing.InOutSine }
                                 }
                             }
-
                             Text {
-                                text: "Stop Recording (" + win.fmtRec(win.recordingSecs) + ")"
+                                text: "Stop (" + win.fmtRec(win.recordingSecs) + ")"
                                 color: stopHov.hovered ? Theme.accentFg : Theme.crit
                                 font.family: Theme.fontMono
                                 font.pixelSize: 11
                                 font.weight: Font.Bold
                             }
                         }
-
                         HoverHandler { id: stopHov; cursorShape: Qt.PointingHandCursor }
                         MouseArea {
                             anchors.fill: parent
@@ -389,239 +403,139 @@ FloatingWindow {
                 }
             }
 
-            // Recent Captures Gallery
-            Rectangle {
+            // Spacious 3-Column Gallery
+            Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: Theme.radius
-                color: Theme.glassBg
-                border.width: 1
-                border.color: Theme.rim
 
-                ColumnLayout {
-                    anchors { fill: parent; margins: 12 }
-                    spacing: 10
+                GridView {
+                    id: grid
+                    anchors.fill: parent
+                    clip: true
+                    cellWidth: Math.max(190, Math.floor(width / 3))
+                    cellHeight: 166
+                    model: folderModel
 
-                    // Gallery Toolbar + Folder Toggle
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
+                    delegate: Item {
+                        required property string fileName
+                        required property string filePath
+                        required property url fileUrl
 
-                        Text {
-                            text: (win.galleryMode === "recordings" ? "Recordings" : "Screenshots") + " (" + folderModel.count + ")"
-                            color: Theme.text
-                            font.family: Theme.fontSans
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
+                        readonly property bool isImage: {
+                            const l = fileName.toLowerCase();
+                            return l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".webp");
                         }
 
-                        Text {
-                            text: win.galleryMode === "recordings" ? "~/Videos/Recordings" : "~/Pictures/Screenshots"
-                            color: Theme.muted
-                            font.family: Theme.fontMono
-                            font.pixelSize: 10
-                            Layout.fillWidth: true
-                        }
+                        width: grid.cellWidth
+                        height: grid.cellHeight
 
-                        // Pill toggle: Screenshots | Recordings
                         Rectangle {
-                            implicitWidth: toggleRow.implicitWidth + 6
-                            height: 28
-                            radius: Math.max(6, Theme.radius - 3)
-                            color: Theme.surfaceSoft
+                            anchors { fill: parent; margins: 6 }
+                            radius: 10
+                            color: cardHov.hovered ? Theme.elevatedBg : Theme.glassBg
                             border.width: 1
-                            border.color: Theme.rim
+                            border.color: cardHov.hovered ? Theme.accent : Theme.rim
 
-                            RowLayout {
-                                id: toggleRow
-                                anchors.centerIn: parent
-                                spacing: 4
+                            HoverHandler { id: cardHov }
 
-                                Repeater {
-                                    model: [
-                                        { id: "screenshots", label: "Screenshots" },
-                                        { id: "recordings",  label: "Recordings" }
-                                    ]
-                                    Rectangle {
-                                        required property var modelData
-                                        readonly property bool active: win.galleryMode === modelData.id
-                                        implicitWidth: tabLbl.implicitWidth + 16
-                                        height: 22
-                                        radius: Math.max(4, Theme.radius - 5)
-                                        color: active ? Theme.accent : (tabHov.hovered ? Theme.elevatedBg : "transparent")
+                            ColumnLayout {
+                                anchors { fill: parent; margins: 8 }
+                                spacing: 7
 
-                                        Text {
-                                            id: tabLbl
-                                            anchors.centerIn: parent
-                                            text: modelData.label
-                                            color: active ? Theme.accentFg : Theme.muted
-                                            font.family: Theme.fontSans
-                                            font.pixelSize: 10
-                                            font.weight: active ? Font.Bold : Font.Medium
-                                        }
-                                        HoverHandler { id: tabHov; cursorShape: Qt.PointingHandCursor }
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: win.galleryMode = modelData.id
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Gallery Grid
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-
-                        GridView {
-                            id: grid
-                            anchors.fill: parent
-                            clip: true
-                            cellWidth: Math.max(180, Math.floor(width / 3))
-                            cellHeight: 168
-                            model: folderModel
-
-                            delegate: Item {
-                                required property string fileName
-                                required property string filePath
-                                required property url fileUrl
-
-                                readonly property bool isImage: {
-                                    const l = fileName.toLowerCase();
-                                    return l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg") || l.endsWith(".webp");
-                                }
-
-                                width: grid.cellWidth
-                                height: grid.cellHeight
-
+                                // Rounded thumbnail preview + hover overlay pill bar
                                 Rectangle {
-                                    anchors { fill: parent; margins: 5 }
-                                    radius: Math.max(6, Theme.radius - 2)
-                                    color: cardHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft
-                                    border.width: 1
-                                    border.color: cardHov.hovered ? Theme.accent : Theme.rim
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: 7
+                                    color: Theme.trackBg
+                                    clip: true
 
-                                    HoverHandler { id: cardHov }
+                                    Image {
+                                        visible: isImage
+                                        anchors.fill: parent
+                                        source: isImage ? fileUrl : ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        sourceSize: Qt.size(280, 170)
+                                    }
 
                                     ColumnLayout {
-                                        anchors { fill: parent; margins: 7 }
-                                        spacing: 6
-
-                                        // Thumbnail / Video badge
-                                        Rectangle {
-                                            Layout.fillWidth: true
-                                            Layout.fillHeight: true
-                                            radius: Math.max(4, Theme.radius - 4)
-                                            color: Theme.trackBg
-                                            clip: true
-
-                                            Image {
-                                                visible: isImage
-                                                anchors.fill: parent
-                                                source: isImage ? fileUrl : ""
-                                                fillMode: Image.PreserveAspectCrop
-                                                asynchronous: true
-                                                sourceSize: Qt.size(260, 160)
-                                            }
-
-                                            ColumnLayout {
-                                                visible: !isImage
-                                                anchors.centerIn: parent
-                                                spacing: 4
-                                                Text {
-                                                    Layout.alignment: Qt.AlignHCenter
-                                                    text: "󰕧"
-                                                    color: Theme.accent
-                                                    font.family: Theme.fontMono
-                                                    font.pixelSize: 26
-                                                }
-                                                Rectangle {
-                                                    Layout.alignment: Qt.AlignHCenter
-                                                    implicitWidth: vidBadge.implicitWidth + 10
-                                                    implicitHeight: 16
-                                                    radius: 8
-                                                    color: Theme.accentSoft
-                                                    border.width: 1
-                                                    border.color: Theme.accent
-                                                    Text {
-                                                        id: vidBadge
-                                                        anchors.centerIn: parent
-                                                        text: "VIDEO"
-                                                        color: Theme.accent
-                                                        font.family: Theme.fontMono
-                                                        font.pixelSize: 8
-                                                        font.weight: Font.Bold
-                                                    }
-                                                }
-                                            }
-
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: Quickshell.execDetached(["xdg-open", filePath])
-                                            }
-                                        }
-
-                                        // Filename
+                                        visible: !isImage
+                                        anchors.centerIn: parent
+                                        spacing: 4
                                         Text {
-                                            Layout.fillWidth: true
-                                            text: fileName
-                                            color: Theme.text
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: "󰕧"
+                                            color: Theme.accent
                                             font.family: Theme.fontMono
-                                            font.pixelSize: 10
-                                            elide: Text.ElideMiddle
+                                            font.pixelSize: 26
                                         }
+                                        Text {
+                                            Layout.alignment: Qt.AlignHCenter
+                                            text: "VIDEO"
+                                            color: Theme.muted
+                                            font.family: Theme.fontMono
+                                            font.pixelSize: 9
+                                            font.weight: Font.Bold
+                                        }
+                                    }
 
-                                        // Compact Action Buttons: Copy | Open | Folder | Trash
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (isImage) win.annotateShot(filePath);
+                                            else Quickshell.execDetached(["xdg-open", filePath]);
+                                        }
+                                    }
+
+                                    // Clean floating hover actions pill bar inside thumbnail bottom
+                                    Rectangle {
+                                        visible: cardHov.hovered
+                                        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter; bottomMargin: 6 }
+                                        width: actOverlayRow.implicitWidth + 10
+                                        height: 26
+                                        radius: 8
+                                        color: Theme.voidBg
+                                        border.width: 1
+                                        border.color: Theme.rim
+
                                         RowLayout {
-                                            Layout.fillWidth: true
+                                            id: actOverlayRow
+                                            anchors.centerIn: parent
                                             spacing: 4
 
                                             Repeater {
                                                 model: [
-                                                    { act: "copy",   icon: "󰆏", tip: "Copy",   danger: false },
-                                                    { act: "open",   icon: "󰏌", tip: "Open",   danger: false },
-                                                    { act: "folder", icon: "󰉋", tip: "Folder", danger: false },
-                                                    { act: "trash",  icon: "󰩹", tip: "Trash",  danger: true  }
+                                                    { act: "copy",   icon: "󰆏", danger: false },
+                                                    { act: "edit",   icon: isImage ? "󰏫" : "󰏌", danger: false },
+                                                    { act: "folder", icon: "󰉋", danger: false },
+                                                    { act: "trash",  icon: "󰩹", danger: true  }
                                                 ]
                                                 Rectangle {
                                                     required property var modelData
-                                                    Layout.fillWidth: true
-                                                    height: 22
-                                                    radius: Math.max(4, Theme.radius - 6)
-                                                    color: actHov.hovered
-                                                        ? (modelData.danger ? Theme.dangerSoft : Theme.accentSoft)
-                                                        : Theme.trackBg
-                                                    border.width: 1
-                                                    border.color: actHov.hovered
-                                                        ? (modelData.danger ? Theme.crit : Theme.accent)
-                                                        : Theme.rim
-
-                                                    RowLayout {
+                                                    Layout.preferredWidth: 22
+                                                    Layout.preferredHeight: 20
+                                                    radius: 5
+                                                    color: ovHov.hovered ? (modelData.danger ? Theme.dangerSoft : Theme.accentSoft) : "transparent"
+                                                    Text {
                                                         anchors.centerIn: parent
-                                                        spacing: 3
-                                                        Text {
-                                                            text: modelData.icon
-                                                            color: actHov.hovered
-                                                                ? (modelData.danger ? Theme.crit : Theme.accent)
-                                                                : Theme.muted
-                                                            font.family: Theme.fontMono
-                                                            font.pixelSize: 11
-                                                        }
+                                                        text: modelData.icon
+                                                        color: ovHov.hovered ? (modelData.danger ? Theme.crit : Theme.accent) : Theme.text
+                                                        font.family: Theme.fontMono
+                                                        font.pixelSize: 11
                                                     }
-
-                                                    HoverHandler { id: actHov; cursorShape: Qt.PointingHandCursor }
+                                                    HoverHandler { id: ovHov; cursorShape: Qt.PointingHandCursor }
                                                     MouseArea {
                                                         anchors.fill: parent
                                                         cursorShape: Qt.PointingHandCursor
-                                                        onClicked: {
+                                                        onClicked: function(m) {
+                                                            m.accepted = true;
                                                             if (modelData.act === "copy") {
                                                                 win.copyCapture(filePath, isImage);
-                                                            } else if (modelData.act === "open") {
-                                                                Quickshell.execDetached(["xdg-open", filePath]);
+                                                            } else if (modelData.act === "edit") {
+                                                                if (isImage) win.annotateShot(filePath);
+                                                                else Quickshell.execDetached(["xdg-open", filePath]);
                                                             } else if (modelData.act === "folder") {
                                                                 Quickshell.execDetached(["dolphin", "--select", filePath]);
                                                             } else if (modelData.act === "trash") {
@@ -634,37 +548,46 @@ FloatingWindow {
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        // Empty state
-                        ColumnLayout {
-                            visible: folderModel.count === 0
-                            anchors.centerIn: parent
-                            spacing: 6
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: win.galleryMode === "recordings" ? "󰕧" : "󰄀"
-                                color: Theme.muted
-                                font.family: Theme.fontMono
-                                font.pixelSize: 28
-                            }
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: win.galleryMode === "recordings" ? "No recordings yet" : "No screenshots yet"
-                                color: Theme.muted
-                                font.family: Theme.fontSans
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                            }
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: "Use the capture controls above to take a shot or record."
-                                color: Theme.muted
-                                font.family: Theme.fontSans
-                                font.pixelSize: 10
+                                // Concise filename
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: fileName
+                                    color: Theme.muted
+                                    font.family: Theme.fontMono
+                                    font.pixelSize: 10
+                                    elide: Text.ElideMiddle
+                                }
                             }
                         }
+                    }
+                }
+
+                ColumnLayout {
+                    visible: folderModel.count === 0
+                    anchors.centerIn: parent
+                    spacing: 6
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: win.galleryMode === "recordings" ? "󰕧" : "󰄀"
+                        color: Theme.muted
+                        font.family: Theme.fontMono
+                        font.pixelSize: 28
+                    }
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: win.galleryMode === "recordings" ? "No recordings yet" : "No screenshots yet"
+                        color: Theme.muted
+                        font.family: Theme.fontSans
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: "Use the controls above to take a shot or record."
+                        color: Theme.muted
+                        font.family: Theme.fontSans
+                        font.pixelSize: 10
                     }
                 }
             }

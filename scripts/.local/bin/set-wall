@@ -50,6 +50,16 @@ else
     WIPE_ANGLE=206
 fi
 
+# Point hyprlock background directly at active wallpaper so dark app windows never ruin Sun Gaze contrast
+LOCK_COLORS="${HOME}/.config/hypr/hyprlock-colors.conf"
+if [[ -f "${LOCK_COLORS}" ]]; then
+    if grep -q '^\$lock_wall =' "${LOCK_COLORS}"; then
+        sed -i "s|^\$lock_wall =.*|\$lock_wall = ${ABS_IMG}|" "${LOCK_COLORS}"
+    else
+        printf '$lock_wall = %s\n' "${ABS_IMG}" >> "${LOCK_COLORS}"
+    fi
+fi
+
 if ! awww query >/dev/null 2>&1; then
     setsid -f awww-daemon </dev/null >/dev/null 2>&1
     sleep 0.5
@@ -68,9 +78,8 @@ mkdir -p "${CACHE_DIR}"
 printf '%s\n' "${ABS_IMG}" > "${CACHE_FILE}"
 printf '%s\n' "${ABS_IMG}" > "${CACHE_DIR}/wallpaper-${MODE}"
 
-# Live-reload running desktop components (Quickshell auto-reloads colors.json via FileView)
+# Live-reload running desktop components silently
+dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0 >/dev/null 2>&1 || true
+dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 >/dev/null 2>&1 || true
 pkill -SIGUSR1 kitty >/dev/null 2>&1 || true
 hyprctl reload >/dev/null 2>&1 || true
-if pgrep -x qs >/dev/null 2>&1; then
-    timeout 2 notify-send -a "Mondlicht" "Theme Updated" "$(basename "${ABS_IMG}")" >/dev/null 2>&1 || true
-fi

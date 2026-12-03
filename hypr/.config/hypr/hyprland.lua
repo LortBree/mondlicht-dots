@@ -249,7 +249,7 @@ hl.window_rule({
 
 hl.window_rule({
     name   = "mondlicht-settings-float",
-    match  = { title = "^(Mondlicht (Settings|Studio|Pulse|Capture))$" },
+    match  = { title = "^(Mondlicht Settings|Settings|Folio|Vitals|Aperture)$" },
     float  = true,
     center = true,
 })

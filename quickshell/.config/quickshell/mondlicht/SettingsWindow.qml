@@ -34,7 +34,7 @@ FloatingWindow {
         { title: "Bluetooth Audio Codec (A2DP / HFP)", kw: "a2dp hfp headset codec audio profile card bluetooth", tab: "system", sec: "sound" },
         { title: "Power Profile, Battery & Idle Timeouts", kw: "power battery saver balanced performance hypridle sleep lock suspend", tab: "system", sec: "power" },
         { title: "Storage Disks, Thumbnails & Trash", kw: "storage disk space clean thumbnails trash cache", tab: "system", sec: "storage" },
-        { title: "About PC, Mondlicht Pulse & Capture", kw: "about specs hostname kernel cpu gpu ram memory uptime mondlicht pulse capture screenshot record", tab: "system", sec: "about" },
+        { title: "About PC, Vitals & Aperture", kw: "about specs hostname kernel cpu gpu ram memory uptime vitals aperture pulse capture screenshot record", tab: "system", sec: "about" },
         { title: "Bluetooth Devices, Pairing & BLE Filter", kw: "bluetooth pair connect discoverable trust block battery unnamed ble mac", tab: "devices", sec: "" },
         { title: "Printers & CUPS (Add / Default / Jobs)", kw: "printer print cups ipp usb default cancel", tab: "devices", sec: "" },
         { title: "Mouse, Touchpad & Key Repeat", kw: "mouse touchpad natural scroll tap click pointer sensitivity repeat", tab: "devices", sec: "" },

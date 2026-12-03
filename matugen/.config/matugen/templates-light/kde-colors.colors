@@ -131,8 +131,8 @@ ForegroundPositive=38,128,88
 ForegroundVisited={{ colors.tertiary.default.red }},{{ colors.tertiary.default.green }},{{ colors.tertiary.default.blue }}
 
 [General]
-ColorScheme=Mondlicht
-Name=Mondlicht
+ColorScheme=SunGaze
+Name=SunGaze
 shadeSortColumn=true
 
 [KDE]

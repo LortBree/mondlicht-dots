@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Mondlicht Pulse
-GenericName=System Telemetry
-Comment=Live System Telemetry & Process Monitor for Mondlicht Desktop
+Name=Vitals
+GenericName=System Monitor
+Comment=Live System & Process Monitor
 Exec=sh -c "$HOME/.local/bin/mondlicht-pulse"
 Icon=mondlicht-pulse
 Terminal=false
 Categories=System;Monitor;
-Keywords=pulse;telemetry;monitor;cpu;ram;processes;mondlicht;
+Keywords=vitals;pulse;telemetry;monitor;cpu;ram;processes;
 StartupNotify=false

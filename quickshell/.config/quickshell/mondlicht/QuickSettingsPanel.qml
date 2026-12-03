@@ -8,7 +8,6 @@ import Quickshell.Services.Mpris
 PanelWindow {
     id: win
     required property var shell
-    screen: win.shell.targetScreen
     required property var backend
 
     anchors { top: true; bottom: true; left: true; right: true }
@@ -32,6 +31,18 @@ PanelWindow {
         if (target === "wifi") {
             win.backend.refreshAll();
             win.backend.rescanWifi();
+        }
+    }
+
+    Component.onCompleted: {
+        win.backend.activePoll = true;
+        win.backend.refreshAll();
+    }
+
+    Component.onDestruction: {
+        win.backend.activePoll = win.shell.settingsOpen;
+        if (win.backend.btAdapter && win.backend.btAdapter.discovering) {
+            win.backend.btAdapter.discovering = false;
         }
     }
 

@@ -1,28 +1,36 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#14192A"/>
-      <stop offset="100%" stop-color="#080A10"/>
+    <radialGradient id="dialBg" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#222B40"/>
+      <stop offset="100%" stop-color="#0B0F19"/>
+    </radialGradient>
+    <linearGradient id="bezelRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#A8C4F0" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#4AE0AD" stop-opacity="0.45"/>
     </linearGradient>
-    <linearGradient id="waveGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#8DA3DD"/>
-      <stop offset="50%" stop-color="#DCE4F7"/>
-      <stop offset="100%" stop-color="#86D4B8"/>
+    <linearGradient id="pulseStroke" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#6EB4FF"/>
+      <stop offset="50%" stop-color="#5DF2C2"/>
+      <stop offset="100%" stop-color="#B8FFF0"/>
     </linearGradient>
   </defs>
 
-  <rect x="3" y="3" width="58" height="58" rx="15" fill="url(#bgGrad)" stroke="#DCE4F7" stroke-opacity="0.18" stroke-width="1.5"/>
+  <!-- Precision circular hardware instrument dial -->
+  <circle cx="32" cy="32" r="27" fill="url(#dialBg)" stroke="url(#bezelRim)" stroke-width="2.2"/>
+  <circle cx="32" cy="32" r="22" fill="none" stroke="#DCE4F7" stroke-opacity="0.10" stroke-width="1"/>
 
-  <!-- Subtle telemetry reference lines -->
-  <line x1="11" y1="22" x2="53" y2="22" stroke="#DCE4F7" stroke-opacity="0.07" stroke-width="1"/>
-  <line x1="11" y1="33" x2="53" y2="33" stroke="#DCE4F7" stroke-opacity="0.12" stroke-width="1" stroke-dasharray="2 3"/>
-  <line x1="11" y1="44" x2="53" y2="44" stroke="#DCE4F7" stroke-opacity="0.07" stroke-width="1"/>
+  <!-- Cardinal instrument ticks -->
+  <g stroke="#DCE4F7" stroke-opacity="0.38" stroke-width="1.6" stroke-linecap="round">
+    <line x1="32" y1="8.5" x2="32" y2="12"/>
+    <line x1="32" y1="52" x2="32" y2="55.5"/>
+    <line x1="8.5" y1="32" x2="12" y2="32"/>
+    <line x1="52" y1="32" x2="55.5" y2="32"/>
+  </g>
 
-  <!-- Glow pass -->
-  <polyline points="10,33 19,33 23.5,22 29.5,45 35.5,17 41,38 45.5,33 54,33"
-            fill="none" stroke="#9CB8FF" stroke-opacity="0.32" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Crisp telemetry waveform -->
-  <polyline points="10,33 19,33 23.5,22 29.5,45 35.5,17 41,38 45.5,33 54,33"
-            fill="none" stroke="url(#waveGrad)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="35.5" cy="17" r="2.4" fill="#F5FAFF"/>
+  <!-- Crisp oscilloscope glow + waveform -->
+  <polyline points="11,34 19,34 23.5,24 29,43 35,19 40.5,37 45,32 53,32"
+            fill="none" stroke="#5DF2C2" stroke-opacity="0.28" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="11,34 19,34 23.5,24 29,43 35,19 40.5,37 45,32 53,32"
+            fill="none" stroke="url(#pulseStroke)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="35" cy="19" r="2.6" fill="#FFFFFF"/>
 </svg>

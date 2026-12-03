@@ -46,6 +46,8 @@ if [[ "${TARGET_MODE}" == "light" ]]; then
     PREFER_DARK="0"
     COLOR_SCHEME="prefer-light"
     QT_ICON="breeze"
+    QT_SCHEME="SunGaze"
+    SPICE_SCHEME="SunGaze"
     DEFAULT_WALLS=("sun-gaze-dawn.png" "sun-gaze-horizon.png")
 else
     GTK_THEME="adw-gtk3-dark"
@@ -53,11 +55,34 @@ else
     PREFER_DARK="1"
     COLOR_SCHEME="prefer-dark"
     QT_ICON="breeze-dark"
+    QT_SCHEME="Mondlicht"
+    SPICE_SCHEME="ObsidianLuna"
     DEFAULT_WALLS=("mondlicht-eclipse.png" "mondlicht-horizon.png")
 fi
 
 mkdir -p "${CACHE_DIR}"
 printf '%s\n' "${TARGET_MODE}" > "${MODE_FILE}"
+
+WALL=""
+MODE_WALL_CACHE="${CACHE_DIR}/wallpaper-${TARGET_MODE}"
+if [[ -f "${MODE_WALL_CACHE}" ]]; then
+    cached="$(head -n 1 "${MODE_WALL_CACHE}" || true)"
+    [[ -n "${cached}" && -f "${cached}" && -r "${cached}" ]] && WALL="${cached}"
+fi
+
+if [[ -z "${WALL}" ]]; then
+    for candidate in "${DEFAULT_WALLS[@]}"; do
+        if [[ -f "${WALL_DIR}/${candidate}" && -r "${WALL_DIR}/${candidate}" ]]; then
+            WALL="${WALL_DIR}/${candidate}"
+            break
+        fi
+    done
+fi
+
+# Generate target color scheme & wallpaper first so Qt/KDE/Spotify reload against up-to-date palettes
+if [[ -n "${WALL}" ]]; then
+    "${HOME}/.local/bin/set-wall" "${WALL}"
+fi
 
 for ver in gtk-3.0 gtk-4.0; do
     ini="${HOME}/.config/${ver}/settings.ini"
@@ -100,25 +125,21 @@ general="Geist,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 EOF
 }
 
-write_qt_conf "${HOME}/.config/qt6ct/qt6ct.conf" "${HOME}/.local/share/color-schemes/Mondlicht.colors" "Breeze"
-write_qt_conf "${HOME}/.config/qt5ct/qt5ct.conf" "${HOME}/.config/qt5ct/colors/Mondlicht.conf" "Fusion"
+write_qt_conf "${HOME}/.config/qt6ct/qt6ct.conf" "${HOME}/.local/share/color-schemes/${QT_SCHEME}.colors" "Breeze"
+write_qt_conf "${HOME}/.config/qt5ct/qt5ct.conf" "${HOME}/.config/qt5ct/colors/${QT_SCHEME}.conf" "Fusion"
 
-WALL=""
-MODE_WALL_CACHE="${CACHE_DIR}/wallpaper-${TARGET_MODE}"
-if [[ -f "${MODE_WALL_CACHE}" ]]; then
-    cached="$(head -n 1 "${MODE_WALL_CACHE}" || true)"
-    [[ -n "${cached}" && -f "${cached}" && -r "${cached}" ]] && WALL="${cached}"
+if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 --file "${HOME}/.config/dolphinrc" --group UiSettings --key ColorScheme "${QT_SCHEME}" >/dev/null 2>&1 || true
 fi
 
-if [[ -z "${WALL}" ]]; then
-    for candidate in "${DEFAULT_WALLS[@]}"; do
-        if [[ -f "${WALL_DIR}/${candidate}" && -r "${WALL_DIR}/${candidate}" ]]; then
-            WALL="${WALL_DIR}/${candidate}"
-            break
-        fi
-    done
-fi
+dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:0 int32:0 >/dev/null 2>&1 || true
+dbus-send --session --type=signal /KGlobalSettings org.kde.KGlobalSettings.notifyChange int32:4 int32:0 >/dev/null 2>&1 || true
 
-if [[ -n "${WALL}" ]]; then
-    "${HOME}/.local/bin/set-wall" "${WALL}"
+if command -v spicetify >/dev/null 2>&1 && [[ -f "${HOME}/.config/spotify/prefs" ]]; then
+    spicetify -q config color_scheme "${SPICE_SCHEME}" >/dev/null 2>&1 || true
+    if pgrep -x spotify >/dev/null 2>&1; then
+        (spicetify -q refresh >/dev/null 2>&1 || spicetify -q apply >/dev/null 2>&1 || true) &
+    else
+        (spicetify -q refresh -n >/dev/null 2>&1 || spicetify -q apply -n >/dev/null 2>&1 || true) &
+    fi
 fi

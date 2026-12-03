@@ -91,6 +91,7 @@ MANAGED_PATHS=(
     ".config/gtk-3.0/gtk.css"
     ".config/gtk-4.0/gtk.css"
     ".local/share/kxmlgui5/dolphin/dolphinui.rc"
+    ".local/share/kio/servicemenus/send-to-desktop.desktop"
     ".config/btop/btop.conf"
     ".config/btop/themes/mondlicht.theme"
     ".zshrc"
@@ -163,6 +164,7 @@ mkdir -p \
     "${HOME}/.config/qt6ct" \
     "${HOME}/.local/share/color-schemes" \
     "${HOME}/.local/share/kxmlgui5/dolphin" \
+    "${HOME}/.local/share/kio/servicemenus" \
     "${HOME}/.config/btop/themes" \
     "${HOME}/.local/bin" \
     "${HOME}/.local/share/applications" \
@@ -175,7 +177,9 @@ mkdir -p \
 
 touch "${HOME}/.local/share/mondlicht/notes.md"
 [[ -f "${HOME}/.local/share/mondlicht/tasks.json" ]] || printf '[]\n' > "${HOME}/.local/share/mondlicht/tasks.json"
+[[ -f "${HOME}/.local/share/mondlicht/reminders.json" ]] || printf '[]\n' > "${HOME}/.local/share/mondlicht/reminders.json"
 [[ -f "${HOME}/.local/share/mondlicht/shell-config.json" ]] || printf '{}\n' > "${HOME}/.local/share/mondlicht/shell-config.json"
+[[ -f "${HOME}/.local/share/mondlicht/desktop-positions.json" ]] || printf '{}\n' > "${HOME}/.local/share/mondlicht/desktop-positions.json"
 
 stow -R -d "${DOTFILES_DIR}" -t "${HOME}" "${PACKAGES[@]}"
 
@@ -365,9 +369,12 @@ if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
         mondlicht-cliphist-image.service \
         mondlicht-polkit.service \
         mondlicht-playerctld.service \
-        mondlicht-udiskie.service \
         mondlicht-kwallet-pam.service \
         hypridle.service >/dev/null 2>&1 || true
+    # Dolphin mounts USB drives natively via udisks2; keep unit stowed as opt-in but stop & unwant idle Python daemon (~55 MB RSS)
+    systemctl --user stop mondlicht-udiskie.service >/dev/null 2>&1 || true
+    rm -f "${HOME}/.config/systemd/user/graphical-session.target.wants/mondlicht-udiskie.service" \
+          "${HOME}/.config/systemd/user/default.target.wants/mondlicht-udiskie.service"
     if [[ ! -f "${HOME}/.config/kwalletrc" ]] || grep -q '^Default Wallet=Default Keyring$' "${HOME}/.config/kwalletrc" 2>/dev/null; then
         cat <<'EOF' > "${HOME}/.config/kwalletrc"
 [Wallet]
@@ -387,9 +394,6 @@ EOF
         mondlicht-polkit.service \
         mondlicht-playerctld.service \
         hypridle.service
-    if [[ -x /usr/bin/udiskie ]]; then
-        systemctl --user start mondlicht-udiskie.service
-    fi
     systemctl --user try-restart xdg-desktop-portal >/dev/null 2>&1 || true
 fi
 

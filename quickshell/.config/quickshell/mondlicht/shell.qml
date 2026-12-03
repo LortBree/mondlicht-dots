@@ -80,6 +80,100 @@ ShellRoot {
 
     property var toastItems: []
     readonly property alias notifModel: notifServer.trackedNotifications
+    property var bgReminders: []
+    readonly property string remindersPath: Quickshell.env("HOME") + "/.local/share/mondlicht/reminders.json"
+    property string _overviewPendingAddr: ""
+
+    Timer {
+        id: overviewFocusTimer
+        interval: 45
+        repeat: false
+        onTriggered: {
+            const addr = root._overviewPendingAddr;
+            root._overviewPendingAddr = "";
+            if (!addr) return;
+            const luaFn =
+                'function() ' +
+                'local w = hl.get_window("address:' + addr + '"); ' +
+                'if not w then return end; ' +
+                'if w.workspace then ' +
+                '  local sp = hl.get_active_special_workspace(); ' +
+                '  if w.workspace.special then ' +
+                '    if not sp or sp.name ~= w.workspace.name then ' +
+                '      hl.dispatch(hl.dsp.workspace.toggle_special((w.workspace.name:gsub("^special:", "")))); ' +
+                '    end; ' +
+                '  else ' +
+                '    if sp then hl.dispatch(hl.dsp.workspace.toggle_special((sp.name:gsub("^special:", "")))); end; ' +
+                '    hl.dispatch(hl.dsp.focus({ workspace = w.workspace.id })); ' +
+                '  end; ' +
+                'end; ' +
+                'hl.dispatch(hl.dsp.focus({ window = w })); ' +
+                'end';
+            Hyprland.dispatch(luaFn);
+        }
+    }
+
+    function focusWindowAfterClose(addr) {
+        if (!addr) return;
+        root._overviewPendingAddr = addr;
+        root.overviewOpen = false;
+        overviewFocusTimer.restart();
+    }
+
+    function _pad2(n) { return (n < 10 ? "0" : "") + String(n); }
+
+    function checkDueAlarms() {
+        if (!root.bgReminders || root.bgReminders.length === 0) return;
+        const now = new Date();
+        const curDate = now.getFullYear() + "-" + _pad2(now.getMonth() + 1) + "-" + _pad2(now.getDate());
+        const curTime = _pad2(now.getHours()) + ":" + _pad2(now.getMinutes());
+        let changed = false;
+        const next = [];
+        for (let i = 0; i < root.bgReminders.length; i++) {
+            const r = root.bgReminders[i];
+            if (!r) continue;
+            if (!r.done && !r.fired && r.date === curDate && r.time === curTime) {
+                changed = true;
+                next.push({ id: r.id, date: r.date, time: r.time, title: r.title, done: false, fired: true });
+                Quickshell.execDetached(["notify-send", "-u", "critical", "-a", "Reminder", "󰀠 " + r.title, r.time + " · " + r.date]);
+                Quickshell.execDetached(["sh", "-c", "pw-play /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga >/dev/null 2>&1 || paplay /usr/share/sounds/freedesktop/stereo/alarm-clock-elapsed.oga >/dev/null 2>&1 || true"]);
+            } else {
+                next.push(r);
+            }
+        }
+        if (changed) {
+            root.bgReminders = next;
+            bgRemSaveProc.exec([
+                "python3", "-c",
+                "import os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); f=p+'.tmp'; open(f,'w',encoding='utf-8').write(sys.argv[2]+'\\n'); os.replace(f,p)",
+                root.remindersPath,
+                JSON.stringify(next, null, 2)
+            ]);
+        }
+    }
+
+    Process { id: bgRemSaveProc }
+
+    FileView {
+        id: bgRemindersFile
+        path: root.remindersPath
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: {
+            try {
+                const parsed = JSON.parse(text());
+                if (Array.isArray(parsed)) root.bgReminders = parsed;
+            } catch (e) {}
+            root.checkDueAlarms();
+        }
+    }
+
+    Timer {
+        interval: 60000
+        running: root.bgReminders.length > 0
+        repeat: true
+        onTriggered: root.checkDueAlarms()
+    }
 
     SystemBackend {
         id: sysBackend
@@ -289,7 +383,10 @@ ShellRoot {
             id: screenScope
             required property var modelData
 
-            DesktopIcons { shell: root; screen: screenScope.modelData }
+            LazyLoader {
+                active: ShellConfig.showDesktopIcons
+                DesktopIcons { shell: root; screen: screenScope.modelData }
+            }
             TopCapsule { shell: root; screen: screenScope.modelData }
             LeftWorkspaces { shell: root; screen: screenScope.modelData }
             StatusSidebar { shell: root; screen: screenScope.modelData }
@@ -297,12 +394,28 @@ ShellRoot {
         }
     }
 
-    ClockPopover { shell: root }
-    QuickSettingsPanel { shell: root; backend: sysBackend }
     NotificationCenter { shell: root }
-    AppLauncher { shell: root }
-    ActivitiesOverview { shell: root }
     OsdPill { shell: root }
+
+    LazyLoader {
+        active: root.clockOpen
+        ClockPopover { shell: root }
+    }
+
+    LazyLoader {
+        active: root.quickSettingsOpen
+        QuickSettingsPanel { shell: root; backend: sysBackend }
+    }
+
+    LazyLoader {
+        active: root.launcherOpen
+        AppLauncher { shell: root }
+    }
+
+    LazyLoader {
+        active: root.overviewOpen
+        ActivitiesOverview { shell: root }
+    }
 
     LazyLoader {
         active: root.wallpaperOpen

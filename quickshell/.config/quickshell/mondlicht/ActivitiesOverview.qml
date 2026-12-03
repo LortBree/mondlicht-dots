@@ -7,7 +7,6 @@ import Quickshell.Hyprland
 PanelWindow {
     id: win
     required property var shell
-    screen: win.shell.targetScreen
 
     anchors {
         top: true
@@ -52,10 +51,8 @@ PanelWindow {
 
     function activateWindow(t) {
         if (!t || !t.address) return;
-        win.pendingFocusAddr = addrFor(t);
         win.closingForSwitch = true;
-        win.shell.overviewOpen = false;
-        focusDispatchTimer.restart();
+        win.shell.focusWindowAfterClose(addrFor(t));
     }
 
     function closeWindow(t) {
@@ -154,6 +151,21 @@ PanelWindow {
                 'end';
             Hyprland.dispatch(luaFn);
         }
+    }
+
+    Component.onCompleted: {
+        win.closingForSwitch = false;
+        Hyprland.refreshToplevels();
+        searchInput.text = "";
+        win.selectedAppIndex = 0;
+        const count = win.windowList().length;
+        if (win.shell.overviewOpenedByCycle && count > 1) {
+            win.selectedWinIndex = win.shell.overviewCycleStep < 0 ? count - 1 : 1;
+        } else {
+            win.selectedWinIndex = 0;
+        }
+        win.shell.overviewOpenedByCycle = false;
+        focusTimer.restart();
     }
 
     Connections {

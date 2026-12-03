@@ -1,6 +1,6 @@
 :root {
   --font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
-  --spice-border: rgba(220, 228, 247, 0.14);
+  --spice-border: rgba(var(--spice-rgb-text), 0.14);
 }
 
 body,
@@ -24,7 +24,7 @@ aside[aria-label="Friend Activity"],
   display: none !important;
 }
 
-/* Mondlicht smoked-glass surfaces & lunar rims */
+/* Mode-aware glass surfaces & lunar rims */
 .Root__nav-bar,
 .Root__main-view,
 .Root__now-playing-bar {
@@ -35,7 +35,7 @@ aside[aria-label="Friend Activity"],
 .Root__top-container {
   gap: 8px;
   padding: 8px;
-  background-color: #05060a !important;
+  background-color: var(--spice-main) !important;
 }
 
 .main-card-card,
@@ -49,11 +49,11 @@ aside[aria-label="Friend Activity"],
 .main-card-card:hover,
 .view-homeShortcutsGrid-shortcut:hover {
   background-color: var(--spice-highlight) !important;
-  border-color: rgba(173, 198, 255, 0.35) !important;
+  border-color: rgba(var(--spice-rgb-button), 0.35) !important;
 }
 
 /* Subtle slim scrollbars */
 .os-scrollbar-handle {
-  background: rgba(220, 228, 247, 0.18) !important;
+  background: rgba(var(--spice-rgb-text), 0.20) !important;
   border-radius: 999px !important;
 }

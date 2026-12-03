@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Mondlicht Capture
+Name=Aperture
 GenericName=Screen Capture
-Comment=Screenshot & Screen Recording Studio for Mondlicht Desktop
+Comment=Screenshots, Recording & Capture Gallery
 Exec=sh -c "$HOME/.local/bin/mondlicht-capture"
 Icon=mondlicht-capture
 Terminal=false
 Categories=AudioVideo;Utility;
-Keywords=capture;screenshot;record;video;mondlicht;
+Keywords=aperture;capture;screenshot;record;video;gallery;
 StartupNotify=false

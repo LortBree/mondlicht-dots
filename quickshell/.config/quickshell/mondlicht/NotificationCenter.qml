@@ -22,10 +22,11 @@ Scope {
         Quickshell.execDetached(["satty", "--filename", path, "--output-filename", path, "--copy-command", "wl-copy"]);
     }
 
-    // 1. Floating Top-Right Toasts
-    PanelWindow {
-        id: toastWin
-        screen: root.shell.targetScreen
+    // 1. Floating Top-Right Toasts (LazyLoader drops surface when hidden)
+    LazyLoader {
+        active: root.shell.toastItems.length > 0 && !root.shell.notifOpen
+        PanelWindow {
+            id: toastWin
         anchors {
             top: true
             right: true
@@ -263,11 +264,13 @@ Scope {
             }
         }
     }
+    }
 
-    // 2. Notification Center Drawer (click outside to dismiss)
-    PanelWindow {
-        id: drawerWin
-        screen: root.shell.targetScreen
+    // 2. Notification Center Drawer (LazyLoader drops surface when closed)
+    LazyLoader {
+        active: root.shell.notifOpen
+        PanelWindow {
+            id: drawerWin
 
         anchors {
             top: true
@@ -516,5 +519,6 @@ Scope {
                 }
             }
         }
+    }
     }
 }

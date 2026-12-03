@@ -20,26 +20,29 @@ trap 'rm -rf "${TMP_DIR}"' EXIT
 # 1. Dark Mondlicht background (2160x1440) - subtle moonlight core fading into volcanic obsidian #06070B
 magick -size 2160x1440 radial-gradient:"#101524-#06070B" "${TMP_DIR}/bg_base.png"
 
-# Minimalist crescent moon emblem with soft lunar-blue glow
-magick -size 84x84 xc:none \
-    -fill "rgba(220,228,247,0.95)" \
-    -draw "circle 42,42 42,16" \
-    \( -size 84x84 xc:none -fill white -draw "circle 53,35 53,11" \) \
-    -compose DstOut -composite \
-    "${TMP_DIR}/crescent_core.png"
+# Eclipse Spear desktop icon with soft lunar-blue glow
+ICON_SVG="${SCRIPT_DIR}/../scripts/.local/share/icons/hicolor/scalable/apps/mondlicht.svg"
+if [[ -f "${ICON_SVG}" ]] && command -v rsvg-convert >/dev/null 2>&1; then
+    rsvg-convert -w 108 -h 108 "${ICON_SVG}" -o "${TMP_DIR}/emblem_core.png"
+else
+    magick -size 108x108 xc:none \
+        -fill "rgba(220,228,247,0.95)" -draw "circle 54,54 54,20" \
+        \( -size 108x108 xc:none -fill white -draw "circle 68,45 68,14" \) \
+        -compose DstOut -composite "${TMP_DIR}/emblem_core.png"
+fi
 
-magick "${TMP_DIR}/crescent_core.png" \
+magick "${TMP_DIR}/emblem_core.png" \
     -fill "#B7C4FF" -colorize 100% \
-    -blur 0x8 -channel A -evaluate multiply 0.42 +channel \
-    "${TMP_DIR}/crescent_glow.png"
+    -blur 0x10 -channel A -evaluate multiply 0.38 +channel \
+    "${TMP_DIR}/emblem_glow.png"
 
-magick "${TMP_DIR}/crescent_glow.png" "${TMP_DIR}/crescent_core.png" \
-    -compose Over -composite "${TMP_DIR}/crescent.png"
+magick "${TMP_DIR}/emblem_glow.png" "${TMP_DIR}/emblem_core.png" \
+    -compose Over -composite "${TMP_DIR}/emblem.png"
 
 magick "${TMP_DIR}/bg_base.png" \
-    "${TMP_DIR}/crescent.png" -gravity north -geometry +0+204 -compose Over -composite \
+    "${TMP_DIR}/emblem.png" -gravity north -geometry +0+192 -compose Over -composite \
     -gravity north -font "${HEADER_FONT}" -pointsize 42 -kerning 4 \
-    -fill "rgba(220,228,247,0.94)" -annotate +0+312 "Mondlicht" \
+    -fill "rgba(220,228,247,0.94)" -annotate +0+314 "Mondlicht" \
     -depth 8 "PNG32:${OUT_DIR}/background.png"
 
 # 2. Frosted dark obsidian 240x60 highlight card + left lunar accent pill, sliced into 12/36/12 9-patch PNGs

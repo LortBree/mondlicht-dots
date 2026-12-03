@@ -16,10 +16,10 @@ PanelWindow {
     }
 
     property bool activeHover: false
-    readonly property bool hiddenByDrawer: win.shell.clockOpen && win.screen === win.shell.targetScreen
+    readonly property bool hiddenByDrawer: win.shell.clockOpen
     readonly property bool focusActive: Boolean(win.shell && win.shell.focusRunning)
     readonly property int focusSeconds: Number(win.shell && win.shell.focusSecs !== undefined ? win.shell.focusSecs : (win.shell && win.shell.focusRemaining ? win.shell.focusRemaining : 0))
-    readonly property bool revealed: !hiddenByDrawer && (!ShellConfig.autoHideTop || activeHover || win.screen === win.shell.ambientScreen || ((win.shell.recordingOn || focusActive) && win.screen === win.shell.focusedScreen))
+    readonly property bool revealed: !hiddenByDrawer && (!ShellConfig.autoHideTop || activeHover || win.shell.desktopEmpty || win.shell.recordingOn || focusActive)
 
     function fmtRec(sec) {
         const sTotal = Math.max(0, Math.floor(sec || 0));
@@ -52,13 +52,15 @@ PanelWindow {
     }
 
     Timer {
-        interval: 5000
+        id: clockRolloverTimer
+        interval: Math.max(1000, 60000 - (Date.now() % 60000) + 50)
         running: true
         repeat: true
         onTriggered: {
             const now = new Date();
             win.timeText = Qt.formatDateTime(now, "HH:mm");
             win.dateText = Qt.formatDateTime(now, "ddd, d MMM");
+            interval = Math.max(1000, 60000 - (now.getTime() % 60000) + 50);
         }
     }
 
@@ -180,7 +182,7 @@ PanelWindow {
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
-                onClicked: win.shell.openOnly("clock", win.screen)
+                onClicked: win.shell.openOnly("clock")
             }
 
             Row {
@@ -355,17 +357,6 @@ PanelWindow {
                         }
                     }
                 }
-
-                // Eclipse Phase Glyph
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Theme.isLight ? "☀" : "◐"
-                    color: Theme.accent
-                    font.family: Theme.fontMono
-                    font.pixelSize: 12
-                }
-
-                Item { width: 8; height: 1 }
 
                 Text {
                     anchors.verticalCenter: parent.verticalCenter

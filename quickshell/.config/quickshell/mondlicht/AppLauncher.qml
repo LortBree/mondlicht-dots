@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Qt.labs.folderlistmodel
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
@@ -7,7 +8,6 @@ import Quickshell.Io
 PanelWindow {
     id: win
     required property var shell
-    screen: win.shell.targetScreen
 
     anchors {
         top: true
@@ -31,12 +31,23 @@ PanelWindow {
     property string fileSearchedQuery: ""
     property string _pendingFileQuery: ""
 
+    readonly property string desktopDir: Quickshell.env("HOME") + "/Desktop"
+    readonly property string posPath: Quickshell.env("HOME") + "/.local/share/mondlicht/desktop-positions.json"
+    property int desktopRev: 0
+
+    property var dragApp: null
+    property string dragTitle: ""
+    property string dragIcon: ""
+    property real dragX: 0
+    property real dragY: 0
+    readonly property bool dragOutsideCard: dragApp !== null && (dragX < card.x || dragX > card.x + card.width || dragY < card.y || dragY > card.y + card.height)
+
     readonly property var quickActions: [
         { id: "theme",      title: "Switch Theme (Obsidian Luna / Sun Gaze)", sub: "Toggle dark & light mode", glyph: Theme.isLight ? "󰖔" : "󰖨", kw: "theme mode dark light obsidian luna sun gaze" },
-        { id: "studio",     title: "Open Mondlicht Studio", sub: "Focus timer, notes & ambient tools", glyph: "󰔛", kw: "studio focus pomodoro timer" },
-        { id: "pulse",      title: "Open Mondlicht Pulse",  sub: "System telemetry & live diagnostics", glyph: "󰓇", kw: "pulse monitor telemetry cpu memory" },
-        { id: "capture",    title: "Open Mondlicht Capture", sub: "Screen capture & recording hub", glyph: "󰄀", kw: "capture record screenshot studio" },
-        { id: "settings",   title: "Open Mondlicht Settings", sub: "System, network, personalization", glyph: "󰒓", kw: "settings preferences config" },
+        { id: "studio",     title: "Folio", sub: "Notes, tasks & focus timer", glyph: "󰏫", kw: "folio studio notes tasks focus pomodoro timer" },
+        { id: "pulse",      title: "Vitals", sub: "System & process monitor", glyph: "󰄪", kw: "vitals pulse monitor telemetry cpu memory process" },
+        { id: "capture",    title: "Aperture", sub: "Screenshots, recording & gallery", glyph: "󰻛", kw: "aperture capture record screenshot gallery" },
+        { id: "settings",   title: "Settings", sub: "System, network & appearance", glyph: "󰒓", kw: "settings preferences config" },
         { id: "desktop",    title: "Toggle Desktop Icons", sub: ShellConfig.showDesktopIcons ? "Currently visible" : "Currently hidden", glyph: "󰇄", kw: "desktop icons show hide" },
         { id: "nightlight", title: "Toggle Night Light", sub: win.shell.nightLightOn ? "Active warm filter" : "Off", glyph: "󰖔", kw: "night light blue filter hyprsunset" },
         { id: "dnd",        title: "Toggle Do Not Disturb", sub: win.shell.dndOn ? "Notifications silenced" : "Notifications active", glyph: "󰂛", kw: "dnd notifications silence mute" },
@@ -408,18 +419,148 @@ PanelWindow {
         }
     }
 
+    FolderListModel {
+        id: desktopDirModel
+        folder: "file://" + win.desktopDir
+        showDirsFirst: false
+        showDotAndDotDot: false
+        showHidden: false
+        onCountChanged: win.desktopRev++
+    }
+
+    function isOnDesktop(appId) {
+        void win.desktopRev;
+        if (!appId) return false;
+        const target = (String(appId).toLowerCase().endsWith(".desktop") ? String(appId) : (String(appId) + ".desktop")).toLowerCase();
+        for (let i = 0; i < desktopDirModel.count; i++) {
+            const fn = (desktopDirModel.get(i, "fileName") || "").toLowerCase();
+            if (fn === target) return true;
+        }
+        return false;
+    }
+
+    function sendAppToDesktop(appEntry, dropX, dropY) {
+        if (!appEntry || !appEntry.id) return;
+        const rawId = String(appEntry.id);
+        const fileName = rawId.toLowerCase().endsWith(".desktop") ? rawId : (rawId + ".desktop");
+        let col = -1, row = -1;
+        if (dropX >= 0 && dropY >= 0) {
+            const cellW = ShellConfig.desktopIconSize === "compact" ? 76 : (ShellConfig.desktopIconSize === "large" ? 106 : 90);
+            const cellH = ShellConfig.desktopIconSize === "compact" ? 82 : (ShellConfig.desktopIconSize === "large" ? 112 : 96);
+            col = Math.max(0, Math.round((dropX - 70 - cellW / 2) / cellW));
+            row = Math.max(0, Math.round((dropY - 60 - cellH / 2) / cellH));
+        }
+        const execCmd = Array.isArray(appEntry.command) && appEntry.command.length > 0
+            ? appEntry.command.join(" ")
+            : (appEntry.execString || rawId.replace(/\.desktop$/i, ""));
+
+        Quickshell.execDetached([
+            "python3", "-c",
+            `import json, os, shutil, sys
+home = os.path.expanduser('~')
+ddir, pos_path, fname, name, icon, exec_s, col_s, row_s = sys.argv[1:9]
+os.makedirs(ddir, exist_ok=True)
+dst = os.path.join(ddir, fname)
+src = None
+for base in [
+    os.path.join(home, '.local/share/applications'),
+    '/usr/local/share/applications',
+    '/usr/share/applications',
+    '/var/lib/flatpak/exports/share/applications',
+]:
+    cand = os.path.join(base, fname)
+    if os.path.isfile(cand):
+        src = cand
+        break
+if src:
+    shutil.copy2(src, dst)
+else:
+    with open(dst, 'w', encoding='utf-8') as f:
+        f.write(f"[Desktop Entry]\\nType=Application\\nName={name}\\nIcon={icon}\\nExec={exec_s}\\nTerminal=false\\n")
+os.chmod(dst, 0o755)
+col, row = int(col_s), int(row_s)
+if col >= 0 and row >= 0:
+    os.makedirs(os.path.dirname(pos_path), exist_ok=True)
+    try:
+        data = json.load(open(pos_path, encoding='utf-8'))
+        if not isinstance(data, dict):
+            data = {}
+    except Exception:
+        data = {}
+    data[fname] = {'col': col, 'row': row}
+    tmp = pos_path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, pos_path)`,
+            win.desktopDir,
+            win.posPath,
+            fileName,
+            appEntry.name || rawId,
+            appEntry.icon || "application-x-executable",
+            execCmd,
+            String(col),
+            String(row)
+        ]);
+        if (!ShellConfig.showDesktopIcons) {
+            ShellConfig.showDesktopIcons = true;
+            ShellConfig.save();
+        }
+    }
+
+    function removeAppFromDesktop(appId) {
+        if (!appId) return;
+        const rawId = String(appId);
+        const fileName = rawId.toLowerCase().endsWith(".desktop") ? rawId : (rawId + ".desktop");
+        Quickshell.execDetached([
+            "python3", "-c",
+            `import json, os, sys
+ddir, pos_path, fname = sys.argv[1:4]
+p = os.path.join(ddir, fname)
+if os.path.exists(p):
+    os.remove(p)
+if os.path.isfile(pos_path):
+    try:
+        data = json.load(open(pos_path, encoding='utf-8'))
+        if isinstance(data, dict) and fname in data:
+            del data[fname]
+            tmp = pos_path + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp, pos_path)
+    except Exception:
+        pass`,
+            win.desktopDir,
+            win.posPath,
+            fileName
+        ]);
+    }
+
+    Component.onCompleted: {
+        win.activeCategory = "All";
+        searchInput.text = "";
+        win.fileResults = [];
+        win.fileSearchedQuery = "";
+        win.dragApp = null;
+        win.rebuildResults();
+        searchInput.forceActiveFocus();
+    }
+
     onVisibleChanged: {
         if (win.shell.launcherOpen) {
             win.activeCategory = "All";
             searchInput.text = "";
             win.fileResults = [];
             win.fileSearchedQuery = "";
+            win.dragApp = null;
             win.rebuildResults();
             searchInput.forceActiveFocus();
+        } else {
+            win.dragApp = null;
         }
     }
 
     MouseArea {
+        id: bgDismissArea
         anchors.fill: parent
         onClicked: win.shell.launcherOpen = false
     }
@@ -627,6 +768,7 @@ PanelWindow {
                     readonly property bool isSel: index === win.selectedIndex
                     readonly property bool isApp: modelData.kind === "app" && modelData.appEntry
                     readonly property bool isPinnedApp: isApp && ShellConfig.isPinned(modelData.appEntry.id)
+                    readonly property bool isDesktopApp: isApp && win.isOnDesktop(modelData.appEntry.id)
 
                     width: resultsList.width
                     height: 52
@@ -638,13 +780,63 @@ PanelWindow {
 
                     HoverHandler {
                         id: rowHov
-                        cursorShape: Qt.PointingHandCursor
+                        cursorShape: win.dragApp ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                     }
 
                     MouseArea {
+                        id: rowDragArea
                         anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: win.executeItem(resRow.modelData)
+                        cursorShape: win.dragApp ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                        preventStealing: didDrag
+
+                        property real startX: 0
+                        property real startY: 0
+                        property bool didDrag: false
+
+                        onPressed: function(mouse) {
+                            startX = mouse.x;
+                            startY = mouse.y;
+                            didDrag = false;
+                        }
+                        onPositionChanged: function(mouse) {
+                            if (!resRow.isApp || !(mouse.buttons & Qt.LeftButton)) return;
+                            const dx = mouse.x - startX;
+                            const dy = mouse.y - startY;
+                            if (!didDrag && Math.abs(dx) > 18 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                                didDrag = true;
+                                win.dragApp = resRow.modelData.appEntry;
+                                win.dragTitle = resRow.modelData.title || "";
+                                win.dragIcon = resRow.modelData.iconName || "application-x-executable";
+                            }
+                            if (didDrag) {
+                                const pt = rowDragArea.mapToItem(bgDismissArea, mouse.x, mouse.y);
+                                win.dragX = pt.x;
+                                win.dragY = pt.y;
+                            }
+                        }
+                        onReleased: {
+                            if (didDrag) {
+                                const app = win.dragApp;
+                                const dropOut = win.dragOutsideCard;
+                                const dx = win.dragX;
+                                const dy = win.dragY;
+                                didDrag = false;
+                                win.dragApp = null;
+                                if (dropOut && app) {
+                                    win.sendAppToDesktop(app, dx, dy);
+                                    win.shell.launcherOpen = false;
+                                }
+                            }
+                        }
+                        onCanceled: {
+                            if (didDrag) {
+                                didDrag = false;
+                                win.dragApp = null;
+                            }
+                        }
+                        onClicked: {
+                            if (!didDrag) win.executeItem(resRow.modelData);
+                        }
                     }
 
                     RowLayout {
@@ -710,6 +902,40 @@ PanelWindow {
                                 font.family: Theme.fontSans
                                 font.pixelSize: 10
                                 elide: Text.ElideRight
+                            }
+                        }
+
+                        // 1-Click Send/Remove Desktop Icon toggle
+                        Rectangle {
+                            visible: resRow.isApp
+                            Layout.preferredWidth: 26
+                            Layout.preferredHeight: 24
+                            radius: 7
+                            color: resRow.isDesktopApp
+                                ? Theme.accentSoft
+                                : (deskBtnHov.hovered ? Theme.elevatedBg : Theme.surfaceSoft)
+                            border.width: 1
+                            border.color: resRow.isDesktopApp ? Theme.accent : Theme.rim
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰇄"
+                                color: resRow.isDesktopApp ? Theme.accent : Theme.muted
+                                font.family: Theme.fontMono
+                                font.pixelSize: 12
+                            }
+
+                            HoverHandler { id: deskBtnHov; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: function(m) {
+                                    m.accepted = true;
+                                    const app = resRow.modelData.appEntry;
+                                    if (!app) return;
+                                    if (resRow.isDesktopApp) win.removeAppFromDesktop(app.id);
+                                    else win.sendAppToDesktop(app, -1, -1);
+                                }
                             }
                         }
 
@@ -789,6 +1015,51 @@ PanelWindow {
                 color: Theme.muted
                 font.family: Theme.fontSans
                 font.pixelSize: 12
+            }
+        }
+    }
+
+    // Floating Ghost Pill when dragging an app out to the Desktop
+    Rectangle {
+        id: dragGhost
+        visible: win.dragApp !== null
+        x: Math.max(8, Math.min(bgDismissArea.width - width - 8, win.dragX - width / 2))
+        y: Math.max(8, Math.min(bgDismissArea.height - height - 8, win.dragY - height / 2))
+        width: ghostRow.implicitWidth + 24
+        height: 46
+        radius: 12
+        color: Theme.voidBg
+        border.width: 1.5
+        border.color: win.dragOutsideCard ? Theme.accent : Theme.rim
+        opacity: 0.94
+
+        RowLayout {
+            id: ghostRow
+            anchors.centerIn: parent
+            spacing: 10
+            Image {
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                sourceSize: Qt.size(26, 26)
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                source: win.dragApp ? Quickshell.iconPath(win.dragIcon, true) : ""
+            }
+            ColumnLayout {
+                spacing: 0
+                Text {
+                    text: win.dragTitle
+                    color: Theme.text
+                    font.family: Theme.fontSans
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    text: win.dragOutsideCard ? "Drop on desktop" : "Drag outside to place on desktop"
+                    color: win.dragOutsideCard ? Theme.accent : Theme.muted
+                    font.family: Theme.fontSans
+                    font.pixelSize: 10
+                }
             }
         }
     }
