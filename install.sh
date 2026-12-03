@@ -566,11 +566,14 @@ if [[ "${SHELL_MODE}" == "mondlicht-rs" || "${SHELL_MODE}" == "both" ]]; then
                 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path
             fi
             cargo build --manifest-path "${RS_SRC}/Cargo.toml" --release --workspace
-            for bin in mondlicht-shell mondlicht-ctl mondlicht-settings mondlicht-vitals mondlicht-folio mondlicht-aperture; do
+            for bin in mondlicht-shell mondlicht-ctl mondlicht-vitals mondlicht-folio mondlicht-aperture; do
                 if [[ -x "${RS_SRC}/target/release/${bin}" ]]; then
                     install -m 755 "${RS_SRC}/target/release/${bin}" "${HOME}/.local/bin/${bin}"
                 fi
             done
+            if [[ -x "${RS_SRC}/target/release/mondlicht-settings" ]]; then
+                install -m 755 "${RS_SRC}/target/release/mondlicht-settings" "${HOME}/.local/bin/mondlicht-settings-rs"
+            fi
         fi
     fi
 fi

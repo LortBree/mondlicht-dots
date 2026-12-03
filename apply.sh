@@ -109,6 +109,7 @@ MANAGED_PATHS=(
     ".local/bin/set-wall"
     ".local/bin/set-theme"
     ".local/bin/mondlicht-ipc"
+    ".local/bin/switch-shell"
     ".local/bin/clip-pick"
     ".local/bin/screenshot"
     ".local/bin/night-light"
@@ -386,8 +387,15 @@ if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
         mondlicht-playerctld.service \
         mondlicht-kwallet-pam.service \
         hypridle.service >/dev/null 2>&1 || true
-    [[ "${SHELL_MODE}" == "mondlicht-rs" ]] && systemctl --user stop mondlicht-quickshell.service >/dev/null 2>&1 || true
-    [[ "${SHELL_MODE}" == "quickshell" ]] && systemctl --user stop mondlicht-rs.service >/dev/null 2>&1 || true
+    if [[ "${SHELL_MODE}" == "mondlicht-rs" ]]; then
+        systemctl --user stop mondlicht-quickshell.service >/dev/null 2>&1 || true
+        rm -f "${HOME}/.config/systemd/user/graphical-session.target.wants/mondlicht-quickshell.service" \
+              "${HOME}/.config/systemd/user/default.target.wants/mondlicht-quickshell.service"
+    elif [[ "${SHELL_MODE}" == "quickshell" ]]; then
+        systemctl --user stop mondlicht-rs.service >/dev/null 2>&1 || true
+        rm -f "${HOME}/.config/systemd/user/graphical-session.target.wants/mondlicht-rs.service" \
+              "${HOME}/.config/systemd/user/default.target.wants/mondlicht-rs.service"
+    fi
     # Dolphin mounts USB drives natively via udisks2; keep unit stowed as opt-in but stop & unwant idle Python daemon (~55 MB RSS)
     systemctl --user stop mondlicht-udiskie.service >/dev/null 2>&1 || true
     rm -f "${HOME}/.config/systemd/user/graphical-session.target.wants/mondlicht-udiskie.service" \

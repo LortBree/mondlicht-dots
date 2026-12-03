@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+RUNTIME="${XDG_RUNTIME_DIR:-/tmp}"
+if [[ -S "${RUNTIME}/mondlicht-shell.sock" && -x "${HOME}/.local/bin/mondlicht-settings-rs" ]]; then
+    exec "${HOME}/.local/bin/mondlicht-settings-rs" "$@"
+fi
+
 exec qs -c mondlicht ipc call shell openSettings
