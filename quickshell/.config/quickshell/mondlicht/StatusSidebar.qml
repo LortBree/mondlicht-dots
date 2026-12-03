@@ -55,7 +55,7 @@ PanelWindow {
 
     Process {
         id: stateProc
-        command: ["sh", "-c", "printf '%s|%s\n' \"$(nmcli radio wifi 2>/dev/null || echo enabled)\" \"$(bluetoothctl show 2>/dev/null | awk '/Powered:/{print $2; exit}')\""]
+        command: [Quickshell.env("HOME") + "/.local/bin/mondlicht-helper", "sys", "radio"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const parts = text.trim().split("|");

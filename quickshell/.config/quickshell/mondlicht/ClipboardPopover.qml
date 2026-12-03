@@ -43,8 +43,8 @@ PanelWindow {
     function pickItem(item) {
         if (!item) return;
         Quickshell.execDetached([
-            "python3", "-c",
-            "import subprocess,sys; p=subprocess.run(['cliphist','decode'], input=sys.argv[1].encode(), stdout=subprocess.PIPE); subprocess.run(['wl-copy'], input=p.stdout)",
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "clip", "pick",
             item.rawLine
         ]);
         win.shell.clipboardOpen = false;
@@ -53,8 +53,8 @@ PanelWindow {
     function deleteItem(item) {
         if (!item) return;
         delProc.exec([
-            "python3", "-c",
-            "import subprocess,sys; subprocess.run(['cliphist','delete'], input=sys.argv[1].encode())",
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "clip", "delete",
             item.rawLine
         ]);
     }
@@ -83,45 +83,7 @@ PanelWindow {
 
     Process {
         id: loadProc
-        command: [
-            "python3", "-c",
-            `import json, os, re, subprocess
-cache_dir = "/tmp/mondlicht-clip"
-os.makedirs(cache_dir, exist_ok=True)
-try:
-    raw = subprocess.check_output(["cliphist", "list"], text=True, stderr=subprocess.DEVNULL)
-except Exception:
-    raw = ""
-lines = [l for l in raw.splitlines() if l.strip()][:40]
-active_ids = set()
-items = []
-for line in lines:
-    parts = line.split("\\t", 1)
-    cid = parts[0].strip()
-    preview = parts[1] if len(parts) > 1 else line
-    active_ids.add(cid)
-    is_img = bool(re.search(r"\\[\\[\\s*binary data.*\\b(png|jpe?g|webp|bmp|gif)\\b", preview, re.I))
-    img_path = ""
-    if is_img:
-        dest = os.path.join(cache_dir, cid + ".img")
-        if not os.path.exists(dest) or os.path.getsize(dest) == 0:
-            try:
-                data = subprocess.check_output(["cliphist", "decode"], input=(line + "\\n").encode(), stderr=subprocess.DEVNULL)
-                with open(dest, "wb") as f:
-                    f.write(data)
-            except Exception:
-                pass
-        if os.path.exists(dest) and os.path.getsize(dest) > 0:
-            img_path = "file://" + dest
-    items.append({"id": cid, "rawLine": line, "preview": preview, "isImage": is_img, "imgPath": img_path})
-for fn in os.listdir(cache_dir):
-    if fn.endswith(".img") and fn[:-4] not in active_ids:
-        try:
-            os.remove(os.path.join(cache_dir, fn))
-        except Exception:
-            pass
-print(json.dumps(items))`
-        ]
+        command: [Quickshell.env("HOME") + "/.local/bin/mondlicht-helper", "clip", "list"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -144,7 +106,7 @@ print(json.dumps(items))`
 
     Process {
         id: wipeProc
-        command: ["sh", "-c", "cliphist wipe && rm -rf /tmp/mondlicht-clip"]
+        command: [Quickshell.env("HOME") + "/.local/bin/mondlicht-helper", "clip", "wipe"]
         onExited: {
             win.allItems = [];
             win.filteredItems = [];

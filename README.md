@@ -1,6 +1,6 @@
 # Mondlicht
 
-Mondlicht is an Arch Linux desktop configuration built on Hyprland `0.57+` (Lua) with a choice of Quickshell `0.3+` or the native Rust Wayland shell (`mondlicht-rs`). It uses GNU Stow to manage configuration symlinks and `matugen v4` to generate matching color palettes from your wallpaper. The setup supports both desktop PCs (Intel, AMD, NVIDIA, and hybrid multi-GPU layouts, including multi-monitor setups) and laptops (standard DPI or HiDPI displays, backlight controls, and three-finger touchpad gestures).
+Mondlicht is an Arch Linux desktop configuration built on Hyprland `0.57+` (Lua) and Quickshell `0.3+`, backed by a small native Rust CLI helper (`mondlicht-helper`) for system telemetry, clipboard parsing, file search, and atomic config writes. It uses GNU Stow to manage configuration symlinks and `matugen v4` to generate matching color palettes from your wallpaper. The setup supports both desktop PCs (Intel, AMD, NVIDIA, and hybrid multi-GPU layouts, including multi-monitor setups) and laptops (standard DPI or HiDPI displays, backlight controls, and three-finger touchpad gestures).
 
 For installation steps, installer options, and update instructions, read [INSTALL.md](INSTALL.md).
 

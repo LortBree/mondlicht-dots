@@ -105,8 +105,8 @@ FloatingWindow {
         win._notesDirty = false;
         win._notesSaving = true;
         notesSaveProc.exec([
-            "python3", "-c",
-            "import os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); f=p+'.tmp'; open(f,'w',encoding='utf-8').write(sys.argv[2]); os.replace(f,p)",
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "fs", "write",
             win.notesPath,
             notesEdit.text
         ]);
@@ -114,8 +114,8 @@ FloatingWindow {
 
     function saveTasks() {
         tasksSaveProc.exec([
-            "python3", "-c",
-            "import os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); f=p+'.tmp'; open(f,'w',encoding='utf-8').write(sys.argv[2]+'\\n'); os.replace(f,p)",
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "fs", "write-ln",
             win.tasksPath,
             JSON.stringify(win.tasks, null, 2)
         ]);
@@ -261,8 +261,8 @@ FloatingWindow {
             notesSaveTimer.stop();
             win._notesDirty = false;
             Quickshell.execDetached([
-                "python3", "-c",
-                "import os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); f=p+'.tmp'; open(f,'w',encoding='utf-8').write(sys.argv[2]); os.replace(f,p)",
+                Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+                "fs", "write",
                 win.notesPath,
                 notesEdit.text
             ]);
@@ -745,8 +745,8 @@ FloatingWindow {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
                                     Quickshell.execDetached([
-                                        "python3", "-c",
-                                        "import subprocess,sys; subprocess.run(['wl-copy'], input=sys.argv[1].encode('utf-8'))",
+                                        Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+                                        "fs", "copy-text",
                                         notesEdit.text
                                     ]);
                                     win._copiedBadge = true;

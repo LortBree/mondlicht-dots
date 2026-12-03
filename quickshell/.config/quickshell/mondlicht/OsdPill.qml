@@ -45,7 +45,7 @@ PanelWindow {
 
     Process {
         id: brightProc
-        command: ["sh", "-c", "brightnessctl -m 2>/dev/null | awk -F, '{gsub(/%/,\"\",$4); print $4}'"]
+        command: [Quickshell.env("HOME") + "/.local/bin/mondlicht-helper", "sys", "brightness"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const b = parseInt(text.trim(), 10);

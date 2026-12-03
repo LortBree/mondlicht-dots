@@ -95,8 +95,8 @@ Singleton {
             pinnedApps: root.pinnedApps
         };
         saveProc.exec([
-            "python3", "-c",
-            "import os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); f=p+'.tmp'; open(f,'w').write(sys.argv[2]+'\\n'); os.replace(f,p)",
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "fs", "write-ln",
             root.configPath,
             JSON.stringify(payload, null, 2)
         ]);

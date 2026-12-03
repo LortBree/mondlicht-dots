@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if "${HOME}/.local/bin/mondlicht-ipc" toggleClipboard >/dev/null 2>&1; then
+if qs -c mondlicht ipc call shell toggleClipboard >/dev/null 2>&1; then
     exit 0
 fi
 

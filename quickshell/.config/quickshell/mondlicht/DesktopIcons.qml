@@ -133,8 +133,8 @@ PanelWindow {
 
     function savePositions() {
         posSaveProc.exec([
-            "python3", "-c",
-            "import os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); f=p+'.tmp'; open(f,'w',encoding='utf-8').write(sys.argv[2]+'\\n'); os.replace(f,p)",
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "fs", "write-ln",
             win.posPath,
             JSON.stringify(win.iconPositions, null, 2)
         ]);
@@ -217,8 +217,8 @@ PanelWindow {
 
     function createNewFolder() {
         Quickshell.execDetached([
-            "python3", "-c",
-            "import os,sys; d=sys.argv[1]; base=os.path.join(d,'New Folder'); p=base; n=2\nwhile os.path.exists(p): p=f'{base} {n}'; n+=1\nos.makedirs(p, exist_ok=True)",
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "fs", "mkdir-unique",
             win.desktopDir
         ]);
     }

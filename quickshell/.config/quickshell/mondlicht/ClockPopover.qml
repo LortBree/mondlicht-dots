@@ -99,8 +99,8 @@ PanelWindow {
 
     function saveReminders() {
         remSaveProc.exec([
-            "python3", "-c",
-            "import os,sys; p=sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); f=p+'.tmp'; open(f,'w',encoding='utf-8').write(sys.argv[2]+'\\n'); os.replace(f,p)",
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "fs", "write-ln",
             win.remindersPath,
             JSON.stringify(win.reminders, null, 2)
         ]);

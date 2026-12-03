@@ -58,15 +58,15 @@ FloatingWindow {
         if (!path) return;
         if (isImg) {
             Quickshell.execDetached([
-                "python3", "-c",
-                "import subprocess,sys; subprocess.run(['wl-copy','--type',sys.argv[1]], stdin=open(sys.argv[2],'rb'))",
+                Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+                "fs", "copy-file",
                 win.mimeForPath(path),
                 path
             ]);
         } else {
             Quickshell.execDetached([
-                "python3", "-c",
-                "import subprocess,sys; subprocess.run(['wl-copy'], input=sys.argv[1].encode('utf-8'))",
+                Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+                "fs", "copy-text",
                 path
             ]);
         }

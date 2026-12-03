@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-exec "${HOME}/.local/bin/mondlicht-ipc" togglePulse
+exec qs -c mondlicht ipc call shell togglePulse

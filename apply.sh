@@ -4,30 +4,20 @@ set -euo pipefail
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGES=(hypr quickshell systemd spotify fuzzel matugen kitty fastfetch zsh starship gtk qt btop scripts)
 DRY_RUN=0
-SHELL_MODE=""
 
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --dry-run|-n) DRY_RUN=1; shift ;;
-        --shell)      SHELL_MODE="${2:-}"; shift 2 ;;
+for arg in "$@"; do
+    case "${arg}" in
+        --dry-run|-n) DRY_RUN=1 ;;
         -h|--help)
-            printf 'Usage: %s [--dry-run] [--shell quickshell|mondlicht-rs|both]\n' "$0"
+            printf 'Usage: %s [--dry-run]\n' "$0"
             exit 0
             ;;
         *)
-            printf 'Unknown option: %s\n' "$1" >&2
+            printf 'Unknown option: %s\n' "${arg}" >&2
             exit 1
             ;;
     esac
 done
-
-if [[ -z "${SHELL_MODE}" ]]; then
-    if [[ -f "${HOME}/.config/mondlicht/shell-choice" ]]; then
-        SHELL_MODE="$(tr -d '[:space:]' < "${HOME}/.config/mondlicht/shell-choice" || true)"
-    fi
-    [[ -z "${SHELL_MODE}" ]] && SHELL_MODE="quickshell"
-fi
-[[ "${SHELL_MODE}" == "rs" ]] && SHELL_MODE="mondlicht-rs"
 
 MANAGED_PATHS=(
     ".config/hypr/hyprland.lua"
@@ -79,7 +69,6 @@ MANAGED_PATHS=(
     ".config/quickshell/mondlicht/settings/TextFieldRow.qml"
     ".config/quickshell/mondlicht/settings/ToggleRow.qml"
     ".config/systemd/user/mondlicht-quickshell.service"
-    ".config/systemd/user/mondlicht-rs.service"
     ".config/systemd/user/mondlicht-cliphist-text.service"
     ".config/systemd/user/mondlicht-cliphist-image.service"
     ".config/systemd/user/mondlicht-polkit.service"
@@ -108,8 +97,6 @@ MANAGED_PATHS=(
     ".zshrc"
     ".local/bin/set-wall"
     ".local/bin/set-theme"
-    ".local/bin/mondlicht-ipc"
-    ".local/bin/switch-shell"
     ".local/bin/clip-pick"
     ".local/bin/screenshot"
     ".local/bin/night-light"
@@ -376,26 +363,14 @@ if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
     pkill -f '[p]olkit-kde-authentication-agent-1' >/dev/null 2>&1 || true
     pkill -f '[c]liphist store' >/dev/null 2>&1 || true
     systemctl --user daemon-reload
-    SHELL_UNITS=()
-    [[ "${SHELL_MODE}" == "quickshell" || "${SHELL_MODE}" == "both" ]] && SHELL_UNITS+=(mondlicht-quickshell.service)
-    [[ "${SHELL_MODE}" == "mondlicht-rs" || "${SHELL_MODE}" == "both" ]] && SHELL_UNITS+=(mondlicht-rs.service)
     systemctl --user enable \
-        "${SHELL_UNITS[@]}" \
+        mondlicht-quickshell.service \
         mondlicht-cliphist-text.service \
         mondlicht-cliphist-image.service \
         mondlicht-polkit.service \
         mondlicht-playerctld.service \
         mondlicht-kwallet-pam.service \
         hypridle.service >/dev/null 2>&1 || true
-    if [[ "${SHELL_MODE}" == "mondlicht-rs" ]]; then
-        systemctl --user stop mondlicht-quickshell.service >/dev/null 2>&1 || true
-        rm -f "${HOME}/.config/systemd/user/graphical-session.target.wants/mondlicht-quickshell.service" \
-              "${HOME}/.config/systemd/user/default.target.wants/mondlicht-quickshell.service"
-    elif [[ "${SHELL_MODE}" == "quickshell" ]]; then
-        systemctl --user stop mondlicht-rs.service >/dev/null 2>&1 || true
-        rm -f "${HOME}/.config/systemd/user/graphical-session.target.wants/mondlicht-rs.service" \
-              "${HOME}/.config/systemd/user/default.target.wants/mondlicht-rs.service"
-    fi
     # Dolphin mounts USB drives natively via udisks2; keep unit stowed as opt-in but stop & unwant idle Python daemon (~55 MB RSS)
     systemctl --user stop mondlicht-udiskie.service >/dev/null 2>&1 || true
     rm -f "${HOME}/.config/systemd/user/graphical-session.target.wants/mondlicht-udiskie.service" \
@@ -412,9 +387,7 @@ Leave Open=true
 Prompt on Open=false
 EOF
     fi
-    for u in "${SHELL_UNITS[@]}"; do
-        systemctl --user restart "${u}" >/dev/null 2>&1 || true
-    done
+    systemctl --user restart mondlicht-quickshell.service
     systemctl --user start \
         mondlicht-cliphist-text.service \
         mondlicht-cliphist-image.service \

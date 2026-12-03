@@ -142,31 +142,7 @@ PanelWindow {
             if (q.length < 2) return;
             win._pendingFileQuery = q.toLowerCase();
             const home = Quickshell.env("HOME");
-            const pyScript = [
-                "import os, sys",
-                "home, needle = sys.argv[1], sys.argv[2].lower()",
-                "roots = ['Desktop', 'Documents', 'Projects', 'Downloads', 'Pictures']",
-                "skip = {'.git', 'node_modules', 'target', '__pycache__', '.venv', 'venv', 'dist', 'build'}",
-                "out = []",
-                "for r in roots:",
-                "    base = os.path.join(home, r)",
-                "    if not os.path.isdir(base): continue",
-                "    for cur, dirs, files in os.walk(base):",
-                "        rel = os.path.relpath(cur, base)",
-                "        depth = 0 if rel == '.' else rel.count(os.sep) + 1",
-                "        dirs[:] = [d for d in dirs if not d.startswith('.') and d not in skip] if depth < 3 else []",
-                "        for name in dirs + files:",
-                "            if name.startswith('.'): continue",
-                "            if needle in name.lower():",
-                "                p = os.path.join(cur, name)",
-                "                is_d = os.path.isdir(p)",
-                "                out.append(f'{p}\\t{name}\\t{r}\\t{1 if is_d else 0}')",
-                "                if len(out) >= 12:",
-                "                    print('\\n'.join(out))",
-                "                    sys.exit(0)",
-                "if out: print('\\n'.join(out))"
-            ].join("\n");
-            fileProc.exec(["python3", "-c", pyScript, home, q]);
+            fileProc.exec([home + "/.local/bin/mondlicht-helper", "search", home, q]);
         }
     }
 
@@ -455,43 +431,8 @@ PanelWindow {
             : (appEntry.execString || rawId.replace(/\.desktop$/i, ""));
 
         Quickshell.execDetached([
-            "python3", "-c",
-            `import json, os, shutil, sys
-home = os.path.expanduser('~')
-ddir, pos_path, fname, name, icon, exec_s, col_s, row_s = sys.argv[1:9]
-os.makedirs(ddir, exist_ok=True)
-dst = os.path.join(ddir, fname)
-src = None
-for base in [
-    os.path.join(home, '.local/share/applications'),
-    '/usr/local/share/applications',
-    '/usr/share/applications',
-    '/var/lib/flatpak/exports/share/applications',
-]:
-    cand = os.path.join(base, fname)
-    if os.path.isfile(cand):
-        src = cand
-        break
-if src:
-    shutil.copy2(src, dst)
-else:
-    with open(dst, 'w', encoding='utf-8') as f:
-        f.write(f"[Desktop Entry]\\nType=Application\\nName={name}\\nIcon={icon}\\nExec={exec_s}\\nTerminal=false\\n")
-os.chmod(dst, 0o755)
-col, row = int(col_s), int(row_s)
-if col >= 0 and row >= 0:
-    os.makedirs(os.path.dirname(pos_path), exist_ok=True)
-    try:
-        data = json.load(open(pos_path, encoding='utf-8'))
-        if not isinstance(data, dict):
-            data = {}
-    except Exception:
-        data = {}
-    data[fname] = {'col': col, 'row': row}
-    tmp = pos_path + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, pos_path)`,
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "fs", "desktop-add",
             win.desktopDir,
             win.posPath,
             fileName,
@@ -512,23 +453,8 @@ if col >= 0 and row >= 0:
         const rawId = String(appId);
         const fileName = rawId.toLowerCase().endsWith(".desktop") ? rawId : (rawId + ".desktop");
         Quickshell.execDetached([
-            "python3", "-c",
-            `import json, os, sys
-ddir, pos_path, fname = sys.argv[1:4]
-p = os.path.join(ddir, fname)
-if os.path.exists(p):
-    os.remove(p)
-if os.path.isfile(pos_path):
-    try:
-        data = json.load(open(pos_path, encoding='utf-8'))
-        if isinstance(data, dict) and fname in data:
-            del data[fname]
-            tmp = pos_path + '.tmp'
-            with open(tmp, 'w', encoding='utf-8') as f:
-                json.dump(data, f, indent=2)
-            os.replace(tmp, pos_path)
-    except Exception:
-        pass`,
+            Quickshell.env("HOME") + "/.local/bin/mondlicht-helper",
+            "fs", "desktop-rm",
             win.desktopDir,
             win.posPath,
             fileName
