@@ -773,26 +773,22 @@ if os.path.isfile(pos_path):
                     width: resultsList.width
                     height: 52
                     radius: Math.min(12, ShellConfig.cornerRadius)
-                    color: isSel ? Theme.elevatedBg : Theme.subtleBg
+                    color: isSel ? Theme.accentSoft : "transparent"
                     border.width: 1
-                    border.color: isSel ? Theme.accent : "transparent"
-                    Behavior on color { enabled: !Theme.transitioning; ColorAnimation { duration: 110 } }
-
-                    HoverHandler {
-                        id: rowHov
-                        cursorShape: win.dragApp ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                        onHoveredChanged: if (hovered) win.selectedIndex = resRow.index
-                    }
+                    border.color: isSel ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.55) : "transparent"
 
                     MouseArea {
                         id: rowDragArea
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: win.dragApp ? Qt.ClosedHandCursor : Qt.PointingHandCursor
                         preventStealing: didDrag
 
                         property real startX: 0
                         property real startY: 0
                         property bool didDrag: false
+
+                        onEntered: win.selectedIndex = resRow.index
 
                         onPressed: function(mouse) {
                             startX = mouse.x;
