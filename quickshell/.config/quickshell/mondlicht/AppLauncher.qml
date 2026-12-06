@@ -136,7 +136,7 @@ PanelWindow {
 
     Timer {
         id: fileDebounce
-        interval: 160
+        interval: 70
         onTriggered: {
             const q = searchInput.text.trim();
             if (q.length < 2) return;
@@ -160,10 +160,10 @@ PanelWindow {
                         kind: "file",
                         badge: "File",
                         title: parts[1],
-                        sub: "~/" + parts[2] + " · " + parts[0],
+                        sub: "~/" + parts[2],
                         glyph: isDir ? "󰉋" : "󰈔",
                         iconName: "",
-                        score: 36,
+                        score: parts.length >= 5 ? (parseInt(parts[4], 10) || 40) : 40,
                         filePath: parts[0]
                     });
                 }
