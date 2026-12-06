@@ -46,11 +46,18 @@ PanelWindow {
     readonly property int batPct: UPower.displayDevice && UPower.displayDevice.ready ? Math.round(UPower.displayDevice.percentage * 100) : -1
     readonly property bool batCharging: UPower.displayDevice && UPower.displayDevice.state === UPowerDeviceState.Charging
 
-    function filteredTray() {
-        return SystemTray.items.values.filter(item => {
-            const id = ((item.id || "") + " " + (item.title || "")).toLowerCase();
-            return !id.includes("nm-applet") && !id.includes("networkmanager") && !id.includes("blueman");
-        });
+    function isTrayVisible(item) {
+        if (!item) return false;
+        const id = ((item.id || "") + " " + (item.title || "")).toLowerCase();
+        return !id.includes("nm-applet") && !id.includes("networkmanager") && !id.includes("blueman");
+    }
+
+    function hasVisibleTray() {
+        const vals = SystemTray.items.values;
+        for (let i = 0; i < vals.length; i++) {
+            if (isTrayVisible(vals[i])) return true;
+        }
+        return false;
     }
 
     Process {
@@ -308,7 +315,7 @@ PanelWindow {
 
                 // Filtered System Tray
                 Rectangle {
-                    visible: win.filteredTray().length > 0
+                    visible: win.hasVisibleTray()
                     Layout.alignment: Qt.AlignHCenter
                     width: 22
                     height: 1
@@ -316,12 +323,13 @@ PanelWindow {
                 }
 
                 Repeater {
-                    model: win.filteredTray()
+                    model: SystemTray.items
                     Item {
                         required property var modelData
+                        visible: win.isTrayVisible(modelData)
                         Layout.alignment: Qt.AlignHCenter
                         width: 24
-                        height: 24
+                        height: visible ? 24 : 0
                         Image {
                             anchors.centerIn: parent
                             width: 18

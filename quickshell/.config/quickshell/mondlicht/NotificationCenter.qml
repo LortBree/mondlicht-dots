@@ -7,14 +7,23 @@ Scope {
     id: root
     required property var shell
 
-    function extractPath(n) {
-        const txt = (n.summary || "") + "\n" + (n.body || "");
+    function extractPath(summaryText, bodyText) {
+        const txt = (summaryText || "") + "\n" + (bodyText || "");
         const m = txt.match(/(\/(?:home|tmp|var|mnt|media)\/[^\s'"]+)/);
         return m ? m[1] : "";
     }
 
-    function isScreenshotNotif(n, path) {
-        return (n.appName || "") === "Screenshot" && /\.(png|jpe?g|webp)$/i.test(path);
+    function isScreenshotNotif(app, path) {
+        return (app || "") === "Screenshot" && /\.(png|jpe?g|webp)$/i.test(path);
+    }
+
+    function parseActions(actionsJson) {
+        try {
+            const parsed = JSON.parse(actionsJson || "[]");
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
     }
 
     function openInSatty(path) {
@@ -24,7 +33,7 @@ Scope {
 
     // 1. Floating Top-Right Toasts (LazyLoader drops surface when hidden)
     LazyLoader {
-        active: root.shell.toastItems.length > 0 && !root.shell.notifOpen
+        active: root.shell.toastModel.count > 0 && !root.shell.notifOpen
         PanelWindow {
             id: toastWin
         anchors {
@@ -36,7 +45,7 @@ Scope {
             right: 18
         }
 
-        visible: root.shell.toastItems.length > 0 && !root.shell.notifOpen
+        visible: root.shell.toastModel.count > 0 && !root.shell.notifOpen
         implicitWidth: 348
         implicitHeight: Math.max(10, toastCol.implicitHeight)
         color: "transparent"
@@ -50,12 +59,17 @@ Scope {
             spacing: 8
 
             Repeater {
-                model: root.shell.toastItems
+                model: root.shell.toastModel
                 Rectangle {
                     id: toastCard
-                    required property var modelData
-                    readonly property string detectedPath: root.extractPath(modelData)
-                    readonly property bool isScreenshot: root.isScreenshotNotif(modelData, detectedPath)
+                    required property string toastKey
+                    required property string appName
+                    required property string summary
+                    required property string body
+                    required property string actionsJson
+                    readonly property var toastActions: root.parseActions(toastCard.actionsJson)
+                    readonly property string detectedPath: root.extractPath(toastCard.summary, toastCard.body)
+                    readonly property bool isScreenshot: root.isScreenshotNotif(toastCard.appName, detectedPath)
                     Layout.fillWidth: true
                     implicitHeight: toastInner.implicitHeight + 22
                     radius: 12
@@ -70,7 +84,7 @@ Scope {
                             if (toastCard.isScreenshot) {
                                 root.openInSatty(toastCard.detectedPath);
                             }
-                            root.shell.removeToast(modelData);
+                            root.shell.removeToast(toastCard.toastKey);
                         }
                     }
 
@@ -87,7 +101,7 @@ Scope {
                         RowLayout {
                             Layout.fillWidth: true
                             Text {
-                                text: modelData.appName || "Notification"
+                                text: toastCard.appName || "Notification"
                                 color: Theme.accent
                                 font.family: Theme.fontSans
                                 font.pixelSize: 10
@@ -109,7 +123,7 @@ Scope {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: function(m) {
                                         m.accepted = true;
-                                        root.shell.removeToast(toastCard.modelData);
+                                        root.shell.removeToast(toastCard.toastKey);
                                     }
                                 }
                             }
@@ -117,7 +131,7 @@ Scope {
 
                         Text {
                             Layout.fillWidth: true
-                            text: modelData.summary || ""
+                            text: toastCard.summary || ""
                             color: Theme.text
                             font.family: Theme.fontSans
                             font.pixelSize: 12
@@ -149,11 +163,11 @@ Scope {
                         }
 
                         Text {
-                            visible: toastCard.isScreenshot || (modelData.body || "").length > 0
+                            visible: toastCard.isScreenshot || (toastCard.body || "").length > 0
                             Layout.fillWidth: true
                             text: toastCard.isScreenshot
                                 ? "Copied to clipboard · Click to annotate in Satty"
-                                : (modelData.body || "")
+                                : (toastCard.body || "")
                             color: Theme.muted
                             font.family: Theme.fontSans
                             font.pixelSize: 11
@@ -163,13 +177,13 @@ Scope {
                         }
 
                         RowLayout {
-                            visible: (modelData.actions && modelData.actions.length > 0) || toastCard.detectedPath.length > 0
+                            visible: toastCard.toastActions.length > 0 || toastCard.detectedPath.length > 0
                             Layout.fillWidth: true
                             Layout.topMargin: 3
                             spacing: 6
 
                             Repeater {
-                                model: modelData.actions || []
+                                model: toastCard.toastActions
                                 Rectangle {
                                     required property var modelData
                                     implicitWidth: actTxt.implicitWidth + 16
@@ -181,7 +195,7 @@ Scope {
                                     Text {
                                         id: actTxt
                                         anchors.centerIn: parent
-                                        text: modelData.text || modelData.identifier || "Action"
+                                        text: modelData.label || "Action"
                                         color: actHov.hovered ? Theme.accentFg : Theme.text
                                         font.family: Theme.fontSans
                                         font.pixelSize: 10
@@ -192,8 +206,7 @@ Scope {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            modelData.invoke();
-                                            root.shell.removeToast(toastCard.modelData);
+                                            root.shell.invokeToastAction(toastCard.toastKey, modelData.idx);
                                         }
                                     }
                                 }
@@ -226,7 +239,7 @@ Scope {
                                         } else {
                                             Quickshell.execDetached(["xdg-open", toastCard.detectedPath]);
                                         }
-                                        root.shell.removeToast(toastCard.modelData);
+                                        root.shell.removeToast(toastCard.toastKey);
                                     }
                                 }
                             }
@@ -254,7 +267,7 @@ Scope {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         Quickshell.execDetached(["wl-copy", toastCard.detectedPath]);
-                                        root.shell.removeToast(toastCard.modelData);
+                                        root.shell.removeToast(toastCard.toastKey);
                                     }
                                 }
                             }
@@ -433,8 +446,8 @@ Scope {
                     delegate: Rectangle {
                         id: histCard
                         required property var modelData
-                        readonly property string detectedPath: root.extractPath(modelData)
-                        readonly property bool isScreenshot: root.isScreenshotNotif(modelData, detectedPath)
+                        readonly property string detectedPath: root.extractPath(modelData.summary, modelData.body)
+                        readonly property bool isScreenshot: root.isScreenshotNotif(modelData.appName, detectedPath)
                         width: ListView.view.width
                         implicitHeight: nInner.implicitHeight + 20
                         radius: 10

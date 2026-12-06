@@ -78,7 +78,10 @@ ShellRoot {
     property string osdKind: "volume"
     property int osdToken: 0
 
-    property var toastItems: []
+    ListModel { id: toastModel }
+    readonly property alias toastModel: toastModel
+    property var _toastNotifs: ({})
+    property int _toastSeq: 0
     readonly property alias notifModel: notifServer.trackedNotifications
     property var bgReminders: []
     readonly property string remindersPath: Quickshell.env("HOME") + "/.local/share/mondlicht/reminders.json"
@@ -222,8 +225,42 @@ ShellRoot {
         root.captureOpen = next;
     }
 
-    function removeToast(notif) {
-        root.toastItems = root.toastItems.filter(n => n !== notif);
+    function removeToast(toastKey) {
+        for (let i = 0; i < toastModel.count; i++) {
+            if (toastModel.get(i).toastKey === toastKey) {
+                toastModel.remove(i);
+                break;
+            }
+        }
+        if (root._toastNotifs[toastKey]) {
+            const nextMap = Object.assign({}, root._toastNotifs);
+            delete nextMap[toastKey];
+            root._toastNotifs = nextMap;
+        }
+    }
+
+    function invokeToastAction(toastKey, idx) {
+        const n = root._toastNotifs[toastKey];
+        if (n && n.actions && idx >= 0 && idx < n.actions.length) {
+            try { n.actions[idx].invoke(); } catch (e) {}
+        }
+        root.removeToast(toastKey);
+    }
+
+    Timer {
+        id: toastExpiryTimer
+        interval: 500
+        running: toastModel.count > 0
+        repeat: true
+        onTriggered: {
+            const now = Date.now();
+            for (let i = toastModel.count - 1; i >= 0; i--) {
+                const item = toastModel.get(i);
+                if (item.expiresAt <= now) {
+                    root.removeToast(item.toastKey);
+                }
+            }
+        }
     }
 
     function checkBattery() {
@@ -287,7 +324,8 @@ ShellRoot {
         for (let i = 0; i < list.length; i++) {
             list[i].dismiss();
         }
-        root.toastItems = [];
+        toastModel.clear();
+        root._toastNotifs = {};
     }
 
     NotificationServer {
@@ -300,19 +338,33 @@ ShellRoot {
         onNotification: function(notification) {
             notification.tracked = true;
             if (!root.dndOn && !root.notifOpen) {
-                const next = root.toastItems.slice();
-                next.unshift(notification);
-                if (next.length > 3) next.pop();
-                root.toastItems = next;
-                const timer = Qt.createQmlObject(
-                    'import QtQuick; Timer { interval: 5000; repeat: false }',
-                    root
-                );
-                timer.triggered.connect(function() {
-                    root.removeToast(notification);
-                    timer.destroy();
+                const key = "t-" + (++root._toastSeq);
+                const actions = [];
+                if (notification.actions) {
+                    for (let i = 0; i < notification.actions.length; i++) {
+                        const a = notification.actions[i];
+                        actions.push({
+                            idx: i,
+                            label: String(a.text || a.identifier || "Action")
+                        });
+                    }
+                }
+                const nextMap = Object.assign({}, root._toastNotifs);
+                nextMap[key] = notification;
+                root._toastNotifs = nextMap;
+
+                toastModel.insert(0, {
+                    toastKey: key,
+                    appName: String(notification.appName || "Notification"),
+                    summary: String(notification.summary || ""),
+                    body: String(notification.body || ""),
+                    actionsJson: JSON.stringify(actions),
+                    expiresAt: Date.now() + 5000
                 });
-                timer.start();
+                while (toastModel.count > 3) {
+                    const dropKey = toastModel.get(toastModel.count - 1).toastKey;
+                    root.removeToast(dropKey);
+                }
             }
         }
     }
